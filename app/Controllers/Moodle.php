@@ -3,7 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\MoodleService;
-use App\Models\{MoodleUserModel, MoodleQuizModel, MoodleGradeModel};
+use App\Models\{MoodleUserModel, MoodleQuizModel, MoodleGradeModel, SettingModel};
 
 class Moodle extends BaseController
 {
@@ -18,9 +18,28 @@ class Moodle extends BaseController
     {
         $connectionStatus = $this->moodleService->checkConnection();
         $courses = [];
+        $cronInfo = [
+            'cron_cli_only' => true,
+            'has_password'  => false,
+            'cron_password' => '',
+            'last_run_ts'   => 0,
+            'last_run_text' => 'Belum tercatat',
+        ];
         if ($connectionStatus['success']) {
-            $courses = $this->moodleService->getCoursesWithQuizzes();
+            $courses  = $this->moodleService->getCoursesWithQuizzes();
+            $cronInfo = $this->moodleService->getCronInfo();
         }
+
+        $settingModel = new SettingModel();
+        $defaultMoodleUrl = (strpos(base_url(), 'smkn1kemlagi.sch.id') !== false)
+            ? 'https://adon.smkn1kemlagi.sch.id'
+            : 'http://localhost/moodle';
+
+        $cronConfig = [
+            'moodle_url'           => $settingModel->getVal('moodle_url', $defaultMoodleUrl),
+            'moodle_cron_password' => $settingModel->getVal('moodle_cron_password', $cronInfo['cron_password'] ?? ''),
+            'last_manual_cron'     => $settingModel->getVal('moodle_last_cron_at', ''),
+        ];
 
         $config = [
             'hostname' => env('database.moodle.hostname', config('Database')->moodle['hostname'] ?? '127.0.0.1'),
@@ -32,10 +51,12 @@ class Moodle extends BaseController
         ];
 
         return view('moodle/index', [
-            'title'            => 'Integrasi Moodle',
-            'status'           => $connectionStatus,
-            'config'           => $config,
-            'courses'          => $courses,
+            'title'      => 'Integrasi Moodle',
+            'status'     => $connectionStatus,
+            'config'     => $config,
+            'courses'    => $courses,
+            'cronInfo'   => $cronInfo,
+            'cronConfig' => $cronConfig,
         ]);
     }
 
@@ -147,5 +168,47 @@ class Moodle extends BaseController
         $quizModel = new MoodleQuizModel();
         $attempts = $quizModel->getQuizAttempts($quizId);
         return $this->response->setJSON($attempts);
+    }
+
+    public function saveCronConfig()
+    {
+        $settingModel = new SettingModel();
+        $moodleUrl    = rtrim(trim((string)$this->request->getPost('moodle_url')), '/');
+        $cronPassword = trim((string)$this->request->getPost('moodle_cron_password'));
+        $allowWebCron = $this->request->getPost('allow_web_cron') ? '0' : '1';
+
+        $settingModel->setVal('moodle_url', $moodleUrl);
+        $settingModel->setVal('moodle_cron_password', $cronPassword);
+
+        // Update cronclionly in Moodle DB directly if connected
+        $this->moodleService->setMoodleConfigVal('cronclionly', $allowWebCron);
+
+        return redirect()->to(base_url('moodle'))->with('success', 'Pengaturan Cron Moodle berhasil disimpan!');
+    }
+
+    public function runCron()
+    {
+        $settingModel = new SettingModel();
+        $defaultMoodleUrl = (strpos(base_url(), 'smkn1kemlagi.sch.id') !== false)
+            ? 'https://adon.smkn1kemlagi.sch.id'
+            : 'http://localhost/moodle';
+
+        $moodleUrl = trim((string)($this->request->getPost('moodle_url') ?: $settingModel->getVal('moodle_url', $defaultMoodleUrl)));
+        $cronPass  = trim((string)($this->request->getPost('moodle_cron_password') ?? $settingModel->getVal('moodle_cron_password', '')));
+
+        // Auto-enable web cron if Moodle still has cronclionly = 1 and user requested via toggle/auto
+        if ($this->request->getPost('enable_web_cron') === '1') {
+            $this->moodleService->setMoodleConfigVal('cronclionly', '0');
+        }
+
+        $result = $this->moodleService->runWebCron($moodleUrl, $cronPass);
+
+        if ($result['success']) {
+            $nowText = date('d M Y H:i:s');
+            $settingModel->setVal('moodle_last_cron_at', $nowText);
+            $result['last_run'] = $nowText;
+        }
+
+        return $this->response->setJSON($result);
     }
 }

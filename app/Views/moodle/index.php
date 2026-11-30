@@ -49,6 +49,59 @@
             </div>
         </div>
 
+        <!-- Card Jalankan Cron Moodle -->
+        <div class="card mb-4" style="margin-bottom:24px;border:1px solid rgba(245,158,11,0.35)">
+            <div class="card-header" style="background:rgba(245,158,11,0.08)">
+                <span class="card-title" style="color:#f59e0b"><i class="fas fa-clock"></i> Cron Moodle (Tugas Terjadwal)</span>
+                <?php if(empty($cronInfo['cron_cli_only'])): ?>
+                    <span class="badge badge-aktif">Web Cron Aktif</span>
+                <?php else: ?>
+                    <span class="badge badge-absen">Khusus CLI</span>
+                <?php endif; ?>
+            </div>
+            <div class="card-body">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;padding:10px 12px;background:var(--surface2);border-radius:8px;font-size:12px">
+                    <div>
+                        <span style="color:var(--muted)">Cron Moodle Terakhir:</span>
+                        <strong id="cronLastRunText" style="color:var(--text);margin-left:4px"><?= esc($cronInfo['last_run_text'] ?? 'Belum tercatat') ?></strong>
+                    </div>
+                    <?php if(!empty($cronConfig['last_manual_cron'])): ?>
+                        <div style="color:var(--muted)">Manual: <strong><?= esc($cronConfig['last_manual_cron']) ?></strong></div>
+                    <?php endif; ?>
+                </div>
+
+                <form action="<?= base_url('moodle/save-cron-config') ?>" method="POST" style="margin-bottom:14px">
+                    <?= csrf_field() ?>
+                    <div class="form-group">
+                        <label class="form-label">URL Web Moodle</label>
+                        <input type="url" name="moodle_url" id="cron_moodle_url" class="form-control" value="<?= esc($cronConfig['moodle_url'] ?? '') ?>" placeholder="https://adon.smkn1kemlagi.sch.id" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Password Cron Moodle <small style="color:var(--muted)">(Opsional, jika diatur di Moodle)</small></label>
+                        <input type="text" name="moodle_cron_password" id="cron_password" class="form-control" value="<?= esc($cronConfig['moodle_cron_password'] ?? '') ?>" placeholder="Kosongkan jika tidak ada password cron">
+                    </div>
+                    <div class="form-group" style="margin-bottom:14px">
+                        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;color:var(--text)">
+                            <input type="checkbox" name="allow_web_cron" id="chkAllowWebCron" value="1" <?= empty($cronInfo['cron_cli_only']) ? 'checked' : '' ?>>
+                            <span>Izinkan eksekusi Cron Moodle via Web (<code>cronclionly = 0</code>)</span>
+                        </label>
+                    </div>
+
+                    <div style="display:flex;gap:10px;flex-wrap:wrap">
+                        <button type="submit" class="btn btn-outline" style="flex:1;justify-content:center">
+                            <i class="fas fa-save"></i> Simpan URL Cron
+                        </button>
+                        <button type="button" class="btn btn-warning" id="btnRunCron" style="flex:1.4;justify-content:center;color:#000;font-weight:700">
+                            <i class="fas fa-play-circle"></i> Jalankan Cron Moodle
+                        </button>
+                    </div>
+                </form>
+
+                <div id="cronStatusBox" style="display:none;margin-top:12px;padding:12px;border-radius:8px;font-size:12.5px"></div>
+                <pre id="cronOutputLog" style="display:none;margin-top:10px;padding:12px;background:#0b1120;color:#cbd5e1;border:1px solid #334155;border-radius:8px;font-size:11.5px;max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word"></pre>
+            </div>
+        </div>
+
         <!-- Form Pengaturan Koneksi -->
         <div class="card">
             <div class="card-header">
@@ -215,6 +268,64 @@ document.getElementById('btnTestConn').addEventListener('click', function() {
         resultBox.style.border = '1px solid rgba(239,68,68,0.3)';
         resultBox.style.color = '#fca5a5';
         resultBox.innerHTML = '<i class="fas fa-exclamation-circle"></i> Terjadi kesalahan jaringan saat menguji koneksi.';
+    })
+    .finally(() => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    });
+});
+
+document.getElementById('btnRunCron').addEventListener('click', function() {
+    var btn = this;
+    var originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menjalankan Cron...';
+    btn.disabled = true;
+
+    var statusBox = document.getElementById('cronStatusBox');
+    var logBox    = document.getElementById('cronOutputLog');
+    statusBox.style.display = 'none';
+    logBox.style.display    = 'none';
+
+    var formData = new FormData();
+    formData.append('moodle_url', document.getElementById('cron_moodle_url').value);
+    formData.append('moodle_cron_password', document.getElementById('cron_password').value);
+    if (document.getElementById('chkAllowWebCron').checked) {
+        formData.append('enable_web_cron', '1');
+    }
+    formData.append('<?= csrf_token() ?>', '<?= csrf_hash() ?>');
+
+    fetch('<?= base_url('moodle/run-cron') ?>', {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        statusBox.style.display = 'block';
+        if (data.success) {
+            statusBox.style.background = 'rgba(16,185,129,0.15)';
+            statusBox.style.border = '1px solid rgba(16,185,129,0.3)';
+            statusBox.style.color = '#6ee7b7';
+            statusBox.innerHTML = '<i class="fas fa-check-circle"></i> ' + data.message;
+            if (data.last_run) {
+                document.getElementById('cronLastRunText').textContent = data.last_run;
+            }
+        } else {
+            statusBox.style.background = 'rgba(239,68,68,0.15)';
+            statusBox.style.border = '1px solid rgba(239,68,68,0.3)';
+            statusBox.style.color = '#fca5a5';
+            statusBox.innerHTML = '<i class="fas fa-exclamation-circle"></i> ' + data.message;
+        }
+        if (data.output && data.output.trim() !== '') {
+            logBox.style.display = 'block';
+            logBox.textContent = data.output;
+        }
+    })
+    .catch(err => {
+        statusBox.style.display = 'block';
+        statusBox.style.background = 'rgba(239,68,68,0.15)';
+        statusBox.style.border = '1px solid rgba(239,68,68,0.3)';
+        statusBox.style.color = '#fca5a5';
+        statusBox.innerHTML = '<i class="fas fa-exclamation-circle"></i> Terjadi kesalahan jaringan saat menjalankan Cron Moodle.';
     })
     .finally(() => {
         btn.innerHTML = originalText;

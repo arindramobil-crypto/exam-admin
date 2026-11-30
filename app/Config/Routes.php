@@ -115,6 +115,8 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->get('moodle', 'Moodle::index');
     $routes->post('moodle/test-connection', 'Moodle::testConnection');
     $routes->post('moodle/save-config', 'Moodle::saveConfig');
+    $routes->post('moodle/save-cron-config', 'Moodle::saveCronConfig');
+    $routes->post('moodle/run-cron', 'Moodle::runCron');
     $routes->get('moodle/courses', 'Moodle::courses');
     $routes->get('moodle/quizzes/(:num)', 'Moodle::quizzesByCourse/$1');
     $routes->get('moodle/students/(:num)', 'Moodle::studentsByCourse/$1');

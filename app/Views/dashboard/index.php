@@ -25,13 +25,17 @@
                 </div>
             </div>
         </div>
-        <div style="display:flex;gap:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a href="<?= base_url('moodle') ?>" class="btn btn-sm btn-outline"><i class="fas fa-cog"></i> Pengaturan Moodle</a>
             <?php if($moodle_status['success']): ?>
+                <button type="button" id="btnQuickCronMoodle" class="btn btn-sm btn-warning" style="color:#000;font-weight:700" title="Jalankan Cron / Tugas Terjadwal Moodle">
+                    <i class="fas fa-sync-alt"></i> Jalankan Cron Moodle
+                </button>
                 <a href="<?= base_url('moodle/courses') ?>" class="btn btn-sm btn-primary"><i class="fas fa-book-open"></i> Eksplorasi Kursus</a>
             <?php endif; ?>
         </div>
     </div>
+    <div id="quickCronResult" style="display:none;margin-top:-12px;margin-bottom:20px;padding:12px 16px;border-radius:10px;font-size:13px"></div>
 <?php endif; ?>
 
 <div class="stats-grid">
@@ -138,5 +142,57 @@
         </table>
     </div>
 </div>
+
+<script>
+(function() {
+    var btn = document.getElementById('btnQuickCronMoodle');
+    if (!btn) return;
+    btn.addEventListener('click', function() {
+        var origHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Menjalankan...';
+        btn.disabled = true;
+
+        var box = document.getElementById('quickCronResult');
+        box.style.display = 'none';
+
+        var fd = new FormData();
+        fd.append('enable_web_cron', '1');
+        fd.append('<?= csrf_token() ?>', '<?= csrf_hash() ?>');
+
+        fetch('<?= base_url('moodle/run-cron') ?>', {
+            method: 'POST',
+            body: fd
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            box.style.display = 'block';
+            if (data.success) {
+                box.style.background = 'rgba(16,185,129,0.12)';
+                box.style.border = '1px solid rgba(16,185,129,0.35)';
+                box.style.color = '#6ee7b7';
+                box.innerHTML = '<i class="fas fa-check-circle"></i> <strong>' + data.message + '</strong>' +
+                    (data.last_run ? ' <span style="opacity:0.8">(Terakhir: ' + data.last_run + ')</span>' : '');
+            } else {
+                box.style.background = 'rgba(239,68,68,0.12)';
+                box.style.border = '1px solid rgba(239,68,68,0.35)';
+                box.style.color = '#fca5a5';
+                box.innerHTML = '<i class="fas fa-exclamation-circle"></i> ' + data.message +
+                    ' <a href="<?= base_url('moodle') ?>" style="color:#fbbf24;text-decoration:underline;margin-left:6px">Cek Pengaturan Cron</a>';
+            }
+        })
+        .catch(function() {
+            box.style.display = 'block';
+            box.style.background = 'rgba(239,68,68,0.12)';
+            box.style.border = '1px solid rgba(239,68,68,0.35)';
+            box.style.color = '#fca5a5';
+            box.innerHTML = '<i class="fas fa-exclamation-circle"></i> Gagal menghubungi server saat menjalankan Cron Moodle.';
+        })
+        .finally(function() {
+            btn.innerHTML = origHtml;
+            btn.disabled = false;
+        });
+    });
+})();
+</script>
 
 <?php echo view('layout/footer'); ?>
