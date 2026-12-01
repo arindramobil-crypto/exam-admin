@@ -45,8 +45,11 @@ class Exam extends BaseController
 
     public function delete(int $id)
     {
+        (new \App\Models\ParticipantModel())->where('exam_id', $id)->delete();
+        $this->subjectModel->where('exam_id', $id)->delete();
+        (new \App\Models\TokenModel())->where('exam_id', $id)->delete();
         $this->examModel->delete($id);
-        return redirect()->to(base_url('exam'))->with('success', 'Ujian dihapus!');
+        return redirect()->to(base_url('exam'))->with('success', 'Ujian dan data pesertanya berhasil dihapus!');
     }
 
     public function subjects(int $examId)

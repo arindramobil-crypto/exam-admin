@@ -26,12 +26,16 @@ class Dashboard extends BaseController
             ];
         }
 
+        $totalPesertaAll = (new ParticipantModel())
+            ->join('exams', 'exams.id = participants.exam_id')
+            ->countAllResults();
+
         $data = [
             'title'         => 'Dashboard',
             'total_exam'    => $examModel->countAll(),
             'exam_aktif'    => $examModel->where('status', 'aktif')->countAllResults(),
             'exam_selesai'  => $examModel->where('status', 'selesai')->countAllResults(),
-            'total_peserta' => (new ParticipantModel())->countAll(),
+            'total_peserta' => $totalPesertaAll,
             'total_ruang'   => (new RoomModel())->countAll(),
             'exams_recent'  => $examsRecent,
             'exam_stats'    => $examStats,
