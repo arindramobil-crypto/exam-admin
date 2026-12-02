@@ -108,7 +108,10 @@ class TokenModel extends Model
                 if (!empty($s['moodle_quiz_id'])) {
                     $moodleDb->table('quiz')
                         ->where('id', (int)$s['moodle_quiz_id'])
-                        ->update(['password' => $tokenStr]);
+                        ->update([
+                            'password'     => $tokenStr,
+                            'timemodified' => time(),
+                        ]);
                 }
             }
         } catch (Throwable $e) {
