@@ -39,6 +39,9 @@ class Setting extends BaseController
             $val = $this->request->getPost($f);
             if ($val !== null) {
                 $settingModel->setVal($f, trim($val));
+                if ($f === 'cbt_min_finish_minutes') {
+                    (new \App\Models\TokenModel())->setMinFinishMinutes((int)$val);
+                }
             }
         }
 
