@@ -6,6 +6,12 @@
 <title><?= $title ?? 'CBT Admin' ?> &mdash; CBT Admin Panel</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script>
+(function(){
+    var t = localStorage.getItem('cbt_admin_theme') || 'indigo';
+    document.documentElement.setAttribute('data-cbt-theme', t);
+})();
+</script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -17,12 +23,112 @@
     --surface:#1e293b;
     --surface2:#334155;
     --text:#e2e8f0;
+    --heading:#ffffff;
     --muted:#94a3b8;
     --border:#334155;
     --success:#10b981;
     --warning:#f59e0b;
     --danger:#ef4444;
 }
+[data-cbt-theme="emerald"]{
+    --sidebar:#051b14;
+    --sidebar-hover:#0b2e23;
+    --accent:#10b981;
+    --accent2:#14b8a6;
+    --bg:#061e17;
+    --surface:#0c2b21;
+    --surface2:#134032;
+    --text:#e2f5ee;
+    --heading:#ffffff;
+    --muted:#86b8a6;
+    --border:#174738;
+}
+[data-cbt-theme="ocean"]{
+    --sidebar:#071324;
+    --sidebar-hover:#0e2340;
+    --accent:#0ea5e9;
+    --accent2:#3b82f6;
+    --bg:#08162a;
+    --surface:#0e203a;
+    --surface2:#173257;
+    --text:#e0f2fe;
+    --heading:#ffffff;
+    --muted:#8bb1d6;
+    --border:#1b3963;
+}
+[data-cbt-theme="sunset"]{
+    --sidebar:#180d24;
+    --sidebar-hover:#27163b;
+    --accent:#f43f5e;
+    --accent2:#f59e0b;
+    --bg:#160b22;
+    --surface:#231336;
+    --surface2:#341e4f;
+    --text:#f5e8ff;
+    --heading:#ffffff;
+    --muted:#b49ac9;
+    --border:#3b2259;
+}
+[data-cbt-theme="light"]{
+    --sidebar:#ffffff;
+    --sidebar-hover:#f1f5f9;
+    --accent:#4f46e5;
+    --accent2:#7c3aed;
+    --bg:#f1f5f9;
+    --surface:#ffffff;
+    --surface2:#e2e8f0;
+    --text:#1e293b;
+    --heading:#0f172a;
+    --muted:#64748b;
+    --border:#cbd5e1;
+}
+[data-cbt-theme="cream"]{
+    --sidebar:#fffdf9;
+    --sidebar-hover:#f3efe6;
+    --accent:#0d9488;
+    --accent2:#0284c7;
+    --bg:#f7f4ec;
+    --surface:#ffffff;
+    --surface2:#ede8dc;
+    --text:#292524;
+    --heading:#1c1917;
+    --muted:#78716c;
+    --border:#dfd9cc;
+}
+[data-cbt-theme="light"] .brand-text h2,
+[data-cbt-theme="light"] .topbar h1,
+[data-cbt-theme="light"] .stat-value,
+[data-cbt-theme="light"] .card-title,
+[data-cbt-theme="light"] .user-name,
+[data-cbt-theme="light"] .nav-item:hover,
+[data-cbt-theme="light"] .topbar strong,
+[data-cbt-theme="light"] h2,
+[data-cbt-theme="light"] h3,
+[data-cbt-theme="light"] h4,
+[data-cbt-theme="light"] h5,
+[data-cbt-theme="cream"] .brand-text h2,
+[data-cbt-theme="cream"] .topbar h1,
+[data-cbt-theme="cream"] .stat-value,
+[data-cbt-theme="cream"] .card-title,
+[data-cbt-theme="cream"] .user-name,
+[data-cbt-theme="cream"] .nav-item:hover,
+[data-cbt-theme="cream"] .topbar strong,
+[data-cbt-theme="cream"] h2,
+[data-cbt-theme="cream"] h3,
+[data-cbt-theme="cream"] h4,
+[data-cbt-theme="cream"] h5{color:var(--heading) !important}
+[data-cbt-theme="light"] .card,
+[data-cbt-theme="light"] .stat-card,
+[data-cbt-theme="cream"] .card,
+[data-cbt-theme="cream"] .stat-card{box-shadow:0 2px 10px rgba(15,23,42,0.05)}
+[data-cbt-theme="light"] .form-control,
+[data-cbt-theme="cream"] .form-control{background:#fff !important;color:var(--heading) !important;border-color:var(--border) !important}
+[data-cbt-theme="light"] tbody td,
+[data-cbt-theme="cream"] tbody td{border-bottom:1px solid var(--border)}
+[data-cbt-theme="light"] tbody tr:hover,
+[data-cbt-theme="cream"] tbody tr:hover{background:rgba(15,23,42,0.03)}
+[data-cbt-theme="light"] .sidebar select,
+[data-cbt-theme="cream"] .sidebar select{background:var(--surface2) !important;color:var(--heading) !important}
 body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh;overflow-x:hidden}
 
 /* Sidebar */
@@ -399,10 +505,38 @@ $allExams   = \App\Libraries\ExamContext::getAllExams();
         </button>
         <h1><?= $title ?? 'Dashboard' ?></h1>
         <div class="topbar-actions">
+            <!-- Pemilih Tema Tampilan -->
+            <div style="position:relative">
+                <button type="button" onclick="toggleThemeMenu()" class="btn btn-sm btn-outline" style="border-radius:20px;padding:5px 12px;font-size:12px" title="Ganti Tema Warna">
+                    <i class="fas fa-palette" style="color:var(--accent)"></i> <span class="hide-mobile">Tema</span>
+                </button>
+                <div id="themeMenu" style="display:none;position:absolute;right:0;top:calc(100% + 8px);width:210px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:8px;box-shadow:0 12px 32px rgba(0,0,0,0.35);z-index:200">
+                    <div style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:4px 8px 6px">Pilih Tema Panel</div>
+                    <button type="button" onclick="setCbtTheme('indigo')" class="theme-opt" data-theme="indigo" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 10px;border:none;background:transparent;color:var(--text);font-size:12.5px;border-radius:8px;cursor:pointer;text-align:left">
+                        <span style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#0f172a,#6366f1);border:1px solid rgba(255,255,255,0.2);flex-shrink:0"></span> Midnight Indigo
+                    </button>
+                    <button type="button" onclick="setCbtTheme('emerald')" class="theme-opt" data-theme="emerald" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 10px;border:none;background:transparent;color:var(--text);font-size:12.5px;border-radius:8px;cursor:pointer;text-align:left">
+                        <span style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#061e17,#10b981);border:1px solid rgba(255,255,255,0.2);flex-shrink:0"></span> Emerald Forest
+                    </button>
+                    <button type="button" onclick="setCbtTheme('ocean')" class="theme-opt" data-theme="ocean" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 10px;border:none;background:transparent;color:var(--text);font-size:12.5px;border-radius:8px;cursor:pointer;text-align:left">
+                        <span style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#08162a,#0ea5e9);border:1px solid rgba(255,255,255,0.2);flex-shrink:0"></span> Ocean Blue
+                    </button>
+                    <button type="button" onclick="setCbtTheme('sunset')" class="theme-opt" data-theme="sunset" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 10px;border:none;background:transparent;color:var(--text);font-size:12.5px;border-radius:8px;cursor:pointer;text-align:left">
+                        <span style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#160b22,#f43f5e);border:1px solid rgba(255,255,255,0.2);flex-shrink:0"></span> Royal Sunset
+                    </button>
+                    <div style="border-top:1px solid var(--border);margin:4px 0"></div>
+                    <button type="button" onclick="setCbtTheme('light')" class="theme-opt" data-theme="light" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 10px;border:none;background:transparent;color:var(--text);font-size:12.5px;border-radius:8px;cursor:pointer;text-align:left">
+                        <span style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#f8fafc,#4f46e5);border:1px solid #cbd5e1;flex-shrink:0"></span> Clean Light
+                    </button>
+                    <button type="button" onclick="setCbtTheme('cream')" class="theme-opt" data-theme="cream" style="width:100%;display:flex;align-items:center;gap:10px;padding:7px 10px;border:none;background:transparent;color:var(--text);font-size:12.5px;border-radius:8px;cursor:pointer;text-align:left">
+                        <span style="width:14px;height:14px;border-radius:50%;background:linear-gradient(135deg,#f7f4ec,#0d9488);border:1px solid #d6d3d1;flex-shrink:0"></span> Warm Cream
+                    </button>
+                </div>
+            </div>
             <?php if (!empty($activeExam)): ?>
-            <div style="display:flex;align-items:center;gap:8px;background:rgba(255,255,255,0.05);padding:5px 12px;border-radius:20px;border:1px solid rgba(255,255,255,0.08);font-size:12px">
+            <div style="display:flex;align-items:center;gap:8px;background:rgba(128,128,128,0.12);padding:5px 12px;border-radius:20px;border:1px solid var(--border);font-size:12px">
                 <span style="color:var(--muted)"><i class="fas fa-bullseye" style="color:var(--accent)"></i> Paket:</span>
-                <strong style="color:#fff"><?= esc($activeExam['nama_ujian']) ?></strong>
+                <strong style="color:var(--heading)"><?= esc($activeExam['nama_ujian']) ?></strong>
                 <a href="<?= base_url('exam') ?>" style="color:var(--accent);font-size:11px;margin-left:4px" title="Ganti Paket Ujian"><i class="fas fa-sync-alt"></i></a>
             </div>
             <?php endif; ?>
@@ -424,6 +558,37 @@ $allExams   = \App\Libraries\ExamContext::getAllExams();
 </div>
 
 <script>
+// ─── Theme Switcher ───────────────────────────────────────────────────────────
+function toggleThemeMenu() {
+    var m = document.getElementById('themeMenu');
+    if (m) m.style.display = (m.style.display === 'none' || m.style.display === '') ? 'block' : 'none';
+}
+function setCbtTheme(name) {
+    document.documentElement.setAttribute('data-cbt-theme', name);
+    localStorage.setItem('cbt_admin_theme', name);
+    document.querySelectorAll('#themeMenu .theme-opt').forEach(function(el) {
+        el.style.background = (el.getAttribute('data-theme') === name) ? 'rgba(99,102,241,0.18)' : 'transparent';
+        el.style.fontWeight = (el.getAttribute('data-theme') === name) ? '700' : '500';
+    });
+    var m = document.getElementById('themeMenu');
+    if (m) m.style.display = 'none';
+}
+document.addEventListener('click', function(e) {
+    var m = document.getElementById('themeMenu');
+    if (m && m.style.display === 'block' && !e.target.closest('#themeMenu') && !e.target.closest('[onclick="toggleThemeMenu()"]')) {
+        m.style.display = 'none';
+    }
+});
+document.addEventListener('DOMContentLoaded', function() {
+    var cur = localStorage.getItem('cbt_admin_theme') || 'indigo';
+    document.querySelectorAll('#themeMenu .theme-opt').forEach(function(el) {
+        if (el.getAttribute('data-theme') === cur) {
+            el.style.background = 'rgba(99,102,241,0.18)';
+            el.style.fontWeight = '700';
+        }
+    });
+});
+
 // ─── Responsive Sidebar Mobile Toggle ────────────────────────────────────────
 function toggleSidebar() {
     var sidebar  = document.getElementById('sidebarNav');
