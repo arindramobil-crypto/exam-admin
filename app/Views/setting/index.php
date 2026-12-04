@@ -149,6 +149,58 @@
                 </div>
             </div>
         </div>
+
+        <!-- Kolom 4: Pengaturan Watermark Anti-Foto Layar Ujian Moodle -->
+        <?php
+            $wmEnabled = ($settings['cbt_watermark_enabled'] ?? '1') === '1';
+            $wmLabel   = $settings['cbt_watermark_label'] ?? ($settings['nama_sekolah'] ?? 'SMKN 1 KEMLAGI');
+            $wmOpacity = (int)($settings['cbt_watermark_opacity'] ?? 22);
+            $wmColor   = $settings['cbt_watermark_color'] ?? '#dc2626';
+        ?>
+        <div class="card" style="grid-column: 1 / -1;border:1px solid rgba(239,68,68,0.3);background:rgba(239,68,68,0.02)">
+            <div class="card-header" style="background:rgba(239,68,68,0.06)">
+                <span class="card-title" style="color:#f87171">
+                    <i class="fas fa-shield-alt" style="margin-right:6px"></i> 4. Pengaturan Watermark Anti-Foto (Layar Soal Moodle)
+                </span>
+            </div>
+            <div class="card-body">
+                <p style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.5">
+                    Watermark menampilkan identitas peserta (Nama, Username/NIS, IP, dan Waktu) serta pola garis moiré di atas layar soal Moodle untuk mencegah kecurangan foto soal.
+                </p>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px;align-items:start">
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight:700">Status Watermark</label>
+                        <label style="display:flex;align-items:center;gap:10px;background:var(--surface2);padding:10px 14px;border-radius:8px;border:1px solid var(--border);cursor:pointer;margin-top:4px">
+                            <input type="checkbox" name="cbt_watermark_enabled" value="1" <?= $wmEnabled ? 'checked' : '' ?> style="width:16px;height:16px;cursor:pointer">
+                            <span style="font-size:13px;font-weight:600;color:#fff">Aktifkan Watermark Layar Ujian</span>
+                        </label>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight:700">Teks Lembaga / Sekolah di Watermark</label>
+                        <input type="text" name="cbt_watermark_label" class="form-control" value="<?= esc($wmLabel) ?>" placeholder="Contoh: SMKN 1 KEMLAGI">
+                        <small style="color:var(--muted);font-size:11px">Kosongkan untuk memakai Nama Sekolah otomatis.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight:700">Ketebalan / Transparansi (%)</label>
+                        <div style="display:flex;align-items:center;gap:10px">
+                            <input type="number" name="cbt_watermark_opacity" class="form-control" value="<?= $wmOpacity ?>" min="5" max="60" style="width:100px;font-weight:700">
+                            <span style="font-size:12px;color:var(--muted)">% (Standar: 22%, Rentang: 5–60%)</span>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight:700">Warna Teks Watermark</label>
+                        <div style="display:flex;align-items:center;gap:10px">
+                            <input type="color" name="cbt_watermark_color" value="<?= esc($wmColor) ?>" style="width:48px;height:38px;border:none;border-radius:6px;background:transparent;cursor:pointer">
+                            <span style="font-size:12px;color:var(--muted)">Default: Merah (<code>#dc2626</code>)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Tombol Simpan -->

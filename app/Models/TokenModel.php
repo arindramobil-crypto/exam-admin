@@ -248,4 +248,58 @@ class TokenModel extends Model
 
         return true;
     }
+
+    /**
+     * Save Moodle Kiosk Watermark settings and sync to Moodle mdl_config_plugins
+     */
+    public function setWatermarkConfig(array $config): bool
+    {
+        $enabled = !empty($config['enabled']) ? '1' : '0';
+        $label   = trim((string)($config['label'] ?? ''));
+        $opacity = max(5, min(60, (int)($config['opacity'] ?? 22)));
+        $color   = trim((string)($config['color'] ?? '#dc2626'));
+        if (!preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
+            $color = '#dc2626';
+        }
+
+        $settingModel = new SettingModel();
+        $settingModel->setVal('cbt_watermark_enabled', $enabled);
+        $settingModel->setVal('cbt_watermark_label', $label);
+        $settingModel->setVal('cbt_watermark_opacity', (string)$opacity);
+        $settingModel->setVal('cbt_watermark_color', $color);
+
+        $syncMap = [
+            'watermark_enabled' => $enabled,
+            'watermark_label'   => $label,
+            'watermark_opacity' => (string)$opacity,
+            'watermark_color'   => $color,
+        ];
+
+        try {
+            $moodleDb = Database::connect('moodle', false);
+            if ($moodleDb) {
+                foreach ($syncMap as $name => $val) {
+                    $existing = $moodleDb->table('config_plugins')
+                        ->where('plugin', 'local_cbt_kiosk')
+                        ->where('name', $name)
+                        ->get()->getRowArray();
+                    if ($existing) {
+                        $moodleDb->table('config_plugins')
+                            ->where('id', $existing['id'])
+                            ->update(['value' => $val]);
+                    } else {
+                        $moodleDb->table('config_plugins')->insert([
+                            'plugin' => 'local_cbt_kiosk',
+                            'name'   => $name,
+                            'value'  => $val,
+                        ]);
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'TokenModel::setWatermarkConfig sync to Moodle failed: ' . $e->getMessage());
+        }
+
+        return true;
+    }
 }

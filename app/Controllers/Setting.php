@@ -45,6 +45,18 @@ class Setting extends BaseController
             }
         }
 
+        // Save & sync Moodle Kiosk Watermark settings
+        $wmLabel = trim((string)$this->request->getPost('cbt_watermark_label'));
+        if ($wmLabel === '') {
+            $wmLabel = trim((string)($this->request->getPost('nama_sekolah') ?? $settingModel->getVal('nama_sekolah', 'CBT UJIAN')));
+        }
+        (new \App\Models\TokenModel())->setWatermarkConfig([
+            'enabled' => $this->request->getPost('cbt_watermark_enabled') ? '1' : '0',
+            'label'   => $wmLabel,
+            'opacity' => (int)($this->request->getPost('cbt_watermark_opacity') ?? 22),
+            'color'   => trim((string)($this->request->getPost('cbt_watermark_color') ?? '#dc2626')),
+        ]);
+
         // Handle logo upload
         $logoFile = $this->request->getFile('logo_file');
         if ($logoFile && $logoFile->isValid() && !$logoFile->hasMoved()) {
