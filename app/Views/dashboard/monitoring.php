@@ -107,6 +107,11 @@
             <div class="stat-value" style="color:#ef4444"><?= $totalLocked ?></div>
             <i class="stat-icon fas fa-lock" style="color:#ef4444"></i>
         </div>
+        <div class="stat-card" style="border:1px solid rgba(239,68,68,<?= !empty($totalMultiDevice) ? '0.7' : '0.25' ?>);background:rgba(239,68,68,<?= !empty($totalMultiDevice) ? '0.12' : '0.03' ?>)">
+            <div class="stat-label" style="color:#fca5a5">Login Ganda (2 Perangkat)</div>
+            <div class="stat-value" style="color:#ef4444"><?= (int)($totalMultiDevice ?? 0) ?></div>
+            <i class="stat-icon fas fa-user-secret" style="color:#ef4444"></i>
+        </div>
         <div class="stat-card" style="border:1px solid rgba(56,189,248,0.3);background:rgba(56,189,248,0.03)">
             <div class="stat-label" style="color:#38bdf8">Dibuka Kembali Pengawas</div>
             <div class="stat-value" style="color:#38bdf8"><?= $totalUnlocked ?></div>
@@ -305,6 +310,16 @@
                                                 <span class="badge" style="background:rgba(16,185,129,.15);color:#10b981">
                                                     <i class="fas fa-shield-alt"></i> Aman (0)
                                                 </span>
+                                            <?php endif; ?>
+                                            <?php if(!empty($st['has_multi_device'])): ?>
+                                                <div style="margin-top:4px">
+                                                    <span class="badge" style="background:#dc2626;color:#fff;font-weight:700;box-shadow:0 0 8px rgba(220,38,38,0.6)" title="<?= esc($st['multi_device_reason'] ?? '') ?>">
+                                                        <i class="fas fa-user-secret"></i> LOGIN GANDA (2 Perangkat)
+                                                    </span>
+                                                    <small style="color:#fca5a5;display:block;margin-top:2px;font-size:10px;line-height:1.3">
+                                                        <?= esc($st['multi_device_reason'] ?? '') ?>
+                                                    </small>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if(!empty($st['last_device'])): ?>
                                                 <small style="color:var(--muted);display:block;margin-top:2px;font-size:10px">
@@ -881,10 +896,11 @@ document.addEventListener('DOMContentLoaded', function() {
         initMonitoringTable('violations');
     <?php endif; ?>
 
-    // 4. Inisialisasi status suara alert & bunyikan jika ada siswa terkunci
+    // 4. Inisialisasi status suara alert & bunyikan jika ada siswa terkunci atau login ganda
     updateSoundAlertUI();
-    var lockedCount = <?= (int)($totalLocked ?? 0) ?>;
-    if (lockedCount > 0 && localStorage.getItem('cbt_monitor_sound') !== 'false') {
+    var lockedCount      = <?= (int)($totalLocked ?? 0) ?>;
+    var multiDeviceCount = <?= (int)($totalMultiDevice ?? 0) ?>;
+    if ((lockedCount > 0 || multiDeviceCount > 0) && localStorage.getItem('cbt_monitor_sound') !== 'false') {
         playLockedAlertChime();
     }
 });

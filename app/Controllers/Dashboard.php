@@ -91,10 +91,14 @@ class Dashboard extends BaseController
         }
 
         // Hitung rekap pelanggaran global
-        $totalLocked = 0;
+        $totalLocked      = 0;
+        $totalMultiDevice = 0;
         foreach ($violationStats as $st) {
             if (!empty($st['is_locked'])) {
                 $totalLocked++;
+            }
+            if (!empty($st['has_multi_device'])) {
+                $totalMultiDevice++;
             }
         }
         $totalViolations = count(array_filter($recentViolations, fn($v) => in_array($v['action'], ['warning_1', 'warning_2', 'locked'])));
@@ -108,6 +112,7 @@ class Dashboard extends BaseController
             'recentViolations' => $recentViolations,
             'totalViolations'  => $totalViolations,
             'totalLocked'      => $totalLocked,
+            'totalMultiDevice' => $totalMultiDevice,
             'totalUnlocked'    => $totalUnlocked,
             'proctorPin'       => $proctorPin,
             'activeToken'      => $activeToken,
