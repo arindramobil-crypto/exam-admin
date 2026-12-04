@@ -203,4 +203,86 @@ class Dashboard extends BaseController
         return redirect()->to(base_url('dashboard/monitoring/' . $examId))
             ->with('error', 'Gagal mereset data pengerjaan kuis.');
     }
+
+    /**
+     * Force finish an in-progress student quiz attempt in Moodle
+     */
+    public function forceFinishAttempt(int $examId)
+    {
+        $attemptId   = (int)$this->request->getPost('attempt_id');
+        $studentName = trim((string)($this->request->getPost('student_name') ?: 'Siswa'));
+
+        if ($attemptId <= 0) {
+            return $this->response->setJSON(['success' => false, 'message' => 'ID attempt tidak valid.']);
+        }
+
+        $settingModel = new \App\Models\SettingModel();
+        $defaultMoodleUrl = (strpos(base_url(), 'smkn1kemlagi.sch.id') !== false)
+            ? 'https://adon.smkn1kemlagi.sch.id'
+            : 'http://localhost/moodle';
+        $moodleUrl = rtrim(trim((string)$settingModel->getVal('moodle_url', $defaultMoodleUrl)), '/');
+        $proctorPin = (new TokenModel())->getProctorPin();
+        $sig = hash_hmac('sha256', (string)$attemptId, $proctorPin);
+
+        $ok = false;
+        $msg = '';
+
+        // 1. Primary: call Moodle native grading endpoint force_finish.php
+        if (!empty($moodleUrl) && function_exists('curl_init')) {
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL            => $moodleUrl . '/local/cbt_kiosk/force_finish.php',
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => http_build_query(['attemptid' => $attemptId, 'sig' => $sig]),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_TIMEOUT        => 20,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_SSL_VERIFYHOST => false,
+            ]);
+            $resp = curl_exec($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if ($resp !== false && $httpCode === 200) {
+                $decoded = json_decode($resp, true);
+                if (!empty($decoded['success'])) {
+                    $ok  = true;
+                    $msg = "Ujian untuk {$studentName} berhasil dipaksa selesai dan dinilai oleh Moodle.";
+                }
+            }
+        }
+
+        // 2. Fallback: update quiz_attempts directly in Moodle DB if endpoint not yet deployed
+        if (!$ok) {
+            try {
+                $moodleDb = \Config\Database::connect('moodle', false);
+                if ($moodleDb) {
+                    $now = time();
+                    $moodleDb->table('quiz_attempts')
+                        ->where('id', $attemptId)
+                        ->where('state', 'inprogress')
+                        ->update([
+                            'state'        => 'finished',
+                            'timefinish'   => $now,
+                            'timemodified' => $now,
+                        ]);
+                    $ok  = true;
+                    $msg = "Attempt {$studentName} berhasil ditutup (status: Selesai).";
+                }
+            } catch (\Throwable $e) {
+                $msg = 'Gagal memaksa selesai ujian: ' . $e->getMessage();
+            }
+        }
+
+        if ($this->request->isAJAX()) {
+            return $this->response->setJSON([
+                'success' => $ok,
+                'message' => $msg ?: 'Gagal memproses permintaan.',
+            ]);
+        }
+
+        return redirect()->to(base_url('dashboard/monitoring/' . $examId))
+            ->with($ok ? 'success' : 'error', $msg ?: 'Gagal memproses permintaan.');
+    }
 }

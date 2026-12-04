@@ -23,6 +23,7 @@ $belumUjian = count(array_filter($grades, fn($g) => $g['grade'] === null && ($g[
     <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a href="<?= base_url('grade/'.$exam['id']) ?>" class="btn btn-outline"><i class="fas fa-arrow-left"></i> Kembali</a>
         <a href="<?= base_url('grade/export-excel/'.$exam['id'].'/'.$subject['id']) ?>" id="btnExportExcel" class="btn btn-success"><i class="fas fa-file-excel"></i> Export Excel</a>
+        <a href="<?= base_url('grade/export-zip/'.$exam['id'].'/'.$subject['id']) ?>" class="btn btn-warning" style="color:#000;font-weight:700" title="Download semua kelas dalam 1 file ZIP (1 file Excel per kelas)"><i class="fas fa-file-archive"></i> Download ZIP (Per Kelas)</a>
         <a href="<?= base_url('grade/export-pdf/'.$exam['id'].'/'.$subject['id']) ?>" id="btnExportPdf" target="_blank" class="btn btn-danger"><i class="fas fa-file-pdf"></i> Export PDF</a>
     </div>
 </div>

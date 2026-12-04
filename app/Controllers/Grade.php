@@ -64,21 +64,15 @@ class Grade extends BaseController
         return view('grade/view', compact('exam', 'subject', 'grades') + ['title' => 'Nilai ' . $subject['nama_mapel']]);
     }
 
-    public function exportExcel(int $examId, int $subjectId)
+    /**
+     * Build a formatted Spreadsheet object for a given list of grade rows.
+     */
+    private function buildGradeSpreadsheet(array $exam, array $subject, array $grades, string $kelasLabel): Spreadsheet
     {
-        $exam    = (new ExamModel())->find($examId);
-        $subject = (new ExamSubjectModel())->find($subjectId);
-        $kelas   = trim((string)$this->request->getGet('kelas'));
-        $grades  = $subject['moodle_quiz_id']
-            ? (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId)
-            : [];
-        $grades  = $this->filterAndSortGrades($grades, $kelas);
-
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Nilai');
         $sheet->setCellValue('A1', 'DAFTAR NILAI ' . strtoupper($subject['nama_mapel']));
-        $kelasLabel = $kelas !== '' ? 'Kelas ' . $kelas : 'Semua Kelas (' . ($subject['kelas'] ?: '-') . ')';
         $sheet->setCellValue('A2', $exam['nama_ujian'] . ' - ' . $kelasLabel);
         $sheet->mergeCells('A1:H1');
         $sheet->mergeCells('A2:H2');
@@ -109,6 +103,22 @@ class Grade extends BaseController
             $sheet->setCellValue([8, $row], $ket);
         }
 
+        return $spreadsheet;
+    }
+
+    public function exportExcel(int $examId, int $subjectId)
+    {
+        $exam    = (new ExamModel())->find($examId);
+        $subject = (new ExamSubjectModel())->find($subjectId);
+        $kelas   = trim((string)$this->request->getGet('kelas'));
+        $grades  = $subject['moodle_quiz_id']
+            ? (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId)
+            : [];
+        $grades  = $this->filterAndSortGrades($grades, $kelas);
+
+        $kelasLabel  = $kelas !== '' ? 'Kelas ' . $kelas : 'Semua Kelas (' . ($subject['kelas'] ?: '-') . ')';
+        $spreadsheet = $this->buildGradeSpreadsheet($exam, $subject, $grades, $kelasLabel);
+
         $writer = new Xlsx($spreadsheet);
         $kelasSuffix = $kelas !== '' ? '_' . preg_replace('/[^A-Za-z0-9_]/', '_', $kelas) : '';
         $filename = 'Nilai_' . preg_replace('/[^A-Za-z0-9_]/', '_', $subject['nama_mapel']) . $kelasSuffix . '.xlsx';
@@ -116,6 +126,71 @@ class Grade extends BaseController
         header('Content-Disposition: attachment;filename="' . $filename . '"');
         header('Cache-Control: max-age=0');
         $writer->save('php://output');
+        exit;
+    }
+
+    /**
+     * Batch export one Excel file per class bundled in a single ZIP download.
+     */
+    public function exportZipPerClass(int $examId, int $subjectId)
+    {
+        if (!class_exists('ZipArchive')) {
+            return redirect()->back()->with('error', 'Ekstensi PHP ZipArchive tidak aktif di server.');
+        }
+
+        $exam    = (new ExamModel())->find($examId);
+        $subject = (new ExamSubjectModel())->find($subjectId);
+        $grades  = $subject['moodle_quiz_id']
+            ? (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId)
+            : [];
+        $grades  = $this->filterAndSortGrades($grades);
+
+        if (empty($grades)) {
+            return redirect()->back()->with('error', 'Belum ada data nilai untuk diunduh.');
+        }
+
+        // Group rows by kelas
+        $grouped = [];
+        foreach ($grades as $g) {
+            $k = trim((string)($g['kelas'] ?? ''));
+            if ($k === '') {
+                $k = 'Tanpa_Kelas';
+            }
+            $grouped[$k][] = $g;
+        }
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'cbt_zip_');
+        $zip = new \ZipArchive();
+        if ($zip->open($tmpZip, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return redirect()->back()->with('error', 'Gagal membuat file ZIP sementara.');
+        }
+
+        $safeMapel = preg_replace('/[^A-Za-z0-9_]/', '_', $subject['nama_mapel']);
+        $tempXlsxFiles = [];
+
+        foreach ($grouped as $kelasName => $rows) {
+            $spreadsheet = $this->buildGradeSpreadsheet($exam, $subject, $rows, 'Kelas ' . $kelasName);
+            $tmpXlsx = tempnam(sys_get_temp_dir(), 'cbt_xls_');
+            $writer = new Xlsx($spreadsheet);
+            $writer->save($tmpXlsx);
+            $tempXlsxFiles[] = $tmpXlsx;
+
+            $safeKelas = preg_replace('/[^A-Za-z0-9_\-]/', '_', $kelasName);
+            $zip->addFile($tmpXlsx, "Nilai_{$safeMapel}_{$safeKelas}.xlsx");
+        }
+
+        $zip->close();
+        foreach ($tempXlsxFiles as $f) {
+            @unlink($f);
+        }
+
+        $zipFilename = "Nilai_{$safeMapel}_Per_Kelas.zip";
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $zipFilename . '"');
+        header('Content-Length: ' . filesize($tmpZip));
+        header('Cache-Control: max-age=0');
+        readfile($tmpZip);
+        @unlink($tmpZip);
         exit;
     }
 

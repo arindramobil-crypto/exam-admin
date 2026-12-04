@@ -16,6 +16,7 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->get('dashboard/monitoring', 'Dashboard::monitoring');
     $routes->get('dashboard/monitoring/(:num)', 'Dashboard::monitoring/$1');
     $routes->post('dashboard/remote-unlock/(:num)', 'Dashboard::remoteUnlock/$1');
+    $routes->post('dashboard/force-finish/(:num)', 'Dashboard::forceFinishAttempt/$1');
     $routes->post('dashboard/reset-violations/(:num)', 'Dashboard::resetViolations/$1');
     $routes->post('dashboard/reset-quiz-attempts/(:num)/(:num)', 'Dashboard::resetQuizAttempts/$1/$2');
 
@@ -85,6 +86,7 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->get('grade/export-summary-excel/(:num)', 'Grade::exportSummaryExcel/$1');
     $routes->get('grade/view/(:num)/(:num)', 'Grade::view/$1/$2');
     $routes->get('grade/export-excel/(:num)/(:num)', 'Grade::exportExcel/$1/$2');
+    $routes->get('grade/export-zip/(:num)/(:num)', 'Grade::exportZipPerClass/$1/$2');
     $routes->get('grade/export-pdf/(:num)/(:num)', 'Grade::exportPdf/$1/$2');
 
     // Token CBT

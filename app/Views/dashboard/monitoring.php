@@ -18,6 +18,10 @@
                 <option value="60">Setiap 1 menit</option>
             </select>
         </div>
+        <!-- Sound alert toggle -->
+        <button type="button" id="btnSoundAlert" onclick="toggleMonitorSound()" class="btn btn-outline" title="Bunyikan notifikasi suara jika ada siswa terkunci">
+            <i class="fas fa-volume-up" id="soundAlertIcon"></i> <span id="soundAlertText">Suara Alert: ON</span>
+        </button>
         <!-- Countdown display -->
         <div id="refreshCountdown" style="font-size:13px;color:var(--muted);min-width:80px;text-align:center"></div>
         <button class="btn btn-outline" onclick="window.location.reload()"><i class="fas fa-sync-alt"></i> Refresh</button>
@@ -269,7 +273,12 @@
                                             <?php if($att['state'] === 'finished'): ?>
                                                 <span class="badge badge-aktif"><i class="fas fa-check-circle" style="margin-right:4px"></i>Selesai</span>
                                             <?php elseif($att['state'] === 'inprogress'): ?>
-                                                <span class="badge" style="background:rgba(245,158,11,.15);color:var(--warning)"><i class="fas fa-spinner fa-spin" style="margin-right:4px"></i>Mengerjakan</span>
+                                                <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">
+                                                    <span class="badge" style="background:rgba(245,158,11,.15);color:var(--warning)"><i class="fas fa-spinner fa-spin" style="margin-right:4px"></i>Mengerjakan</span>
+                                                    <button type="button" class="btn btn-sm" style="background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.4);padding:2px 7px;font-size:10.5px;font-weight:600;border-radius:6px;cursor:pointer" onclick="forceFinishStudent(<?= (int)$att['attempt_id'] ?>, '<?= esc($att['firstname'] . ' ' . $att['lastname']) ?>', this)" title="Paksa selesai jika perangkat siswa mati / lupa klik selesai">
+                                                        <i class="fas fa-flag-checkered"></i> Paksa Selesai
+                                                    </button>
+                                                </div>
                                             <?php else: ?>
                                                 <span class="badge badge-draft"><?= esc(ucfirst($att['state'])) ?></span>
                                             <?php endif; ?>
@@ -775,6 +784,79 @@ function closeResetAttemptsModal() {
     if (m) m.style.display = 'none';
 }
 
+// ─── Paksa Selesai Attempt (Force Finish) ────────────────────────────────────
+function forceFinishStudent(attemptId, studentName, btnEl) {
+    if (!confirm('Paksa selesaikan ujian untuk ' + studentName + '?\n\nJawaban yang sudah tersimpan di Moodle akan langsung dikumpulkan dan dinilai.')) {
+        return;
+    }
+    var origHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
+    }
+    var fd = new FormData();
+    fd.append('attempt_id', attemptId);
+    fd.append('student_name', studentName);
+    fd.append('<?= csrf_token() ?>', '<?= csrf_hash() ?>');
+
+    fetch('<?= base_url('dashboard/force-finish/' . $exam['id']) ?>', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: fd
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data && data.success) {
+            if (typeof showToast === 'function') showToast(data.message, 'success');
+            setTimeout(function() { window.location.reload(); }, 800);
+        } else {
+            alert((data && data.message) ? data.message : 'Gagal memaksa selesai ujian.');
+            if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origHtml; }
+        }
+    })
+    .catch(function() {
+        alert('Terjadi kesalahan jaringan saat memproses Paksa Selesai.');
+        if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = origHtml; }
+    });
+}
+
+// ─── Notifikasi Suara untuk Siswa Terkunci ───────────────────────────────────
+function updateSoundAlertUI() {
+    var enabled = (localStorage.getItem('cbt_monitor_sound') !== 'false');
+    var icon = document.getElementById('soundAlertIcon');
+    var txt  = document.getElementById('soundAlertText');
+    var btn  = document.getElementById('btnSoundAlert');
+    if (icon) icon.className = enabled ? 'fas fa-volume-up' : 'fas fa-volume-mute';
+    if (txt)  txt.textContent = enabled ? 'Suara Alert: ON' : 'Suara Alert: OFF';
+    if (btn)  btn.style.color = enabled ? '#10b981' : 'var(--muted)';
+}
+function toggleMonitorSound() {
+    var cur = (localStorage.getItem('cbt_monitor_sound') !== 'false');
+    localStorage.setItem('cbt_monitor_sound', cur ? 'false' : 'true');
+    updateSoundAlertUI();
+    if (!cur) playLockedAlertChime();
+}
+function playLockedAlertChime() {
+    try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        var ctx = new AudioCtx();
+        [660, 880].forEach(function(freq, i) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.type = 'sine';
+            var start = ctx.currentTime + (i * 0.14);
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.18, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+            osc.start(start);
+            osc.stop(start + 0.22);
+        });
+    } catch (e) {}
+}
+
 // Inisialisasi semua tabel saat DOM siap
 document.addEventListener('DOMContentLoaded', function() {
     // 1. Pulihkan filter dropdown mapel jika sebelumnya sudah dipilih
@@ -798,6 +880,13 @@ document.addEventListener('DOMContentLoaded', function() {
     <?php if(!empty($recentViolations)): ?>
         initMonitoringTable('violations');
     <?php endif; ?>
+
+    // 4. Inisialisasi status suara alert & bunyikan jika ada siswa terkunci
+    updateSoundAlertUI();
+    var lockedCount = <?= (int)($totalLocked ?? 0) ?>;
+    if (lockedCount > 0 && localStorage.getItem('cbt_monitor_sound') !== 'false') {
+        playLockedAlertChime();
+    }
 });
 </script>
 
