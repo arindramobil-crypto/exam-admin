@@ -1,9 +1,18 @@
+<?php
+    $__settingModel = new \App\Models\SettingModel();
+    $__schoolLogo   = $__settingModel->getVal('logo');
+    $__hasLogo      = !empty($__schoolLogo) && file_exists(FCPATH . $__schoolLogo);
+    $__logoUrl      = $__hasLogo ? base_url($__schoolLogo) . '?v=' . @filemtime(FCPATH . $__schoolLogo) : '';
+    $__faviconUrl   = $__hasLogo ? $__logoUrl : base_url('favicon.ico');
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title><?= $title ?? 'CBT Admin' ?> &mdash; CBT Admin Panel</title>
+<link rel="icon" href="<?= esc($__faviconUrl) ?>">
+<link rel="shortcut icon" href="<?= esc($__faviconUrl) ?>">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <script>
@@ -397,7 +406,13 @@ $allExams   = \App\Libraries\ExamContext::getAllExams();
 
 <aside class="sidebar" id="sidebarNav">
     <div class="sidebar-brand">
-        <div class="brand-icon"><i class="fas fa-graduation-cap"></i></div>
+        <div class="brand-icon" style="<?= $__hasLogo ? 'background:#fff;padding:4px;' : '' ?>">
+            <?php if ($__hasLogo): ?>
+                <img src="<?= esc($__logoUrl) ?>" alt="Logo" style="width:100%;height:100%;object-fit:contain;border-radius:6px">
+            <?php else: ?>
+                <i class="fas fa-graduation-cap"></i>
+            <?php endif; ?>
+        </div>
         <div class="brand-text">
             <h2>CBT Admin</h2>
             <p>Manajemen Ujian</p>

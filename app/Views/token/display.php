@@ -1,9 +1,17 @@
+<?php
+    $__schoolLogo = (new \App\Models\SettingModel())->getVal('logo');
+    $__faviconUrl = (!empty($__schoolLogo) && file_exists(FCPATH . $__schoolLogo))
+        ? base_url($__schoolLogo) . '?v=' . @filemtime(FCPATH . $__schoolLogo)
+        : base_url('favicon.ico');
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= $title ?? 'Layar Token CBT' ?></title>
+<link rel="icon" href="<?= esc($__faviconUrl) ?>">
+<link rel="shortcut icon" href="<?= esc($__faviconUrl) ?>">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>
