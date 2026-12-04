@@ -58,7 +58,7 @@ $logoPath = (!empty($settings['logo']) && file_exists(FCPATH . $settings['logo']
         <td style="width: 16%;">Nama Ujian</td>
         <td style="width: 34%;">: <strong><?= esc($exam['nama_ujian']) ?></strong></td>
         <td style="width: 16%;">Kelas</td>
-        <td style="width: 34%;">: <strong><?= esc($subject['kelas']) ?></strong></td>
+        <td style="width: 34%;">: <strong><?= esc(!empty($filterKelas) ? $filterKelas : $subject['kelas']) ?></strong></td>
     </tr>
     <tr>
         <td>Mata Pelajaran</td>
@@ -73,10 +73,11 @@ $logoPath = (!empty($settings['logo']) && file_exists(FCPATH . $settings['logo']
         <tr>
             <th style="width: 30px;">No</th>
             <th>Nama Lengkap Siswa</th>
-            <th style="width: 100px;">Username</th>
-            <th style="width: 100px;">NIS / NISN</th>
-            <th style="width: 70px;">Nilai</th>
-            <th style="width: 90px;">Status</th>
+            <th style="width: 75px;">Kelas</th>
+            <th style="width: 95px;">Username</th>
+            <th style="width: 95px;">NIS / NISN</th>
+            <th style="width: 60px;">Nilai</th>
+            <th style="width: 85px;">Status</th>
         </tr>
     </thead>
     <tbody>
@@ -84,6 +85,7 @@ $logoPath = (!empty($settings['logo']) && file_exists(FCPATH . $settings['logo']
         <tr>
             <td style="text-align: center;"><?= $i++ ?></td>
             <td><strong><?= esc($g['firstname'] . ' ' . $g['lastname']) ?></strong></td>
+            <td style="text-align: center;"><?= esc($g['kelas'] ?? '-') ?></td>
             <td style="text-align: center; font-family: monospace;"><?= esc($g['username']) ?></td>
             <td style="text-align: center;"><?= esc($g['idnumber'] ?: '-') ?></td>
             <td style="text-align: center; font-weight: bold;"><?= $g['grade'] !== null ? number_format($g['grade'], 2) : '-' ?></td>

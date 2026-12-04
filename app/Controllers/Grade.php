@@ -26,6 +26,32 @@ class Grade extends BaseController
         return view('grade/index', compact('exam', 'subjects') + ['title' => 'Download Nilai']);
     }
 
+    /**
+     * Filter grades by class (if provided) and sort cleanly by class then participant number.
+     */
+    private function filterAndSortGrades(array $grades, string $kelas = ''): array
+    {
+        if ($kelas !== '') {
+            $grades = array_values(array_filter($grades, static function ($g) use ($kelas) {
+                return strcasecmp(trim((string)($g['kelas'] ?? '')), $kelas) === 0;
+            }));
+        }
+
+        usort($grades, static function ($a, $b) {
+            $cmpKelas = strnatcasecmp((string)($a['kelas'] ?? ''), (string)($b['kelas'] ?? ''));
+            if ($cmpKelas !== 0) {
+                return $cmpKelas;
+            }
+            $cmpNo = strnatcasecmp((string)($a['nomor_peserta'] ?? ''), (string)($b['nomor_peserta'] ?? ''));
+            if ($cmpNo !== 0) {
+                return $cmpNo;
+            }
+            return strnatcasecmp((string)($a['firstname'] ?? ''), (string)($b['firstname'] ?? ''));
+        });
+
+        return $grades;
+    }
+
     public function view(int $examId, int $subjectId)
     {
         $exam    = (new ExamModel())->find($examId);
@@ -33,6 +59,7 @@ class Grade extends BaseController
         $grades  = [];
         if ($subject['moodle_quiz_id']) {
             $grades = (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId);
+            $grades = $this->filterAndSortGrades($grades);
         }
         return view('grade/view', compact('exam', 'subject', 'grades') + ['title' => 'Nilai ' . $subject['nama_mapel']]);
     }
@@ -41,19 +68,22 @@ class Grade extends BaseController
     {
         $exam    = (new ExamModel())->find($examId);
         $subject = (new ExamSubjectModel())->find($subjectId);
-        $grades  = $subject['moodle_quiz_id'] 
-            ? (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId) 
+        $kelas   = trim((string)$this->request->getGet('kelas'));
+        $grades  = $subject['moodle_quiz_id']
+            ? (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId)
             : [];
+        $grades  = $this->filterAndSortGrades($grades, $kelas);
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Nilai');
         $sheet->setCellValue('A1', 'DAFTAR NILAI ' . strtoupper($subject['nama_mapel']));
-        $sheet->setCellValue('A2', $exam['nama_ujian'] . ' - Kelas ' . $subject['kelas']);
-        $sheet->mergeCells('A1:G1');
-        $sheet->mergeCells('A2:G2');
+        $kelasLabel = $kelas !== '' ? 'Kelas ' . $kelas : 'Semua Kelas (' . ($subject['kelas'] ?: '-') . ')';
+        $sheet->setCellValue('A2', $exam['nama_ujian'] . ' - ' . $kelasLabel);
+        $sheet->mergeCells('A1:H1');
+        $sheet->mergeCells('A2:H2');
 
-        $header = ['No', 'No. Peserta', 'Nama Siswa', 'Username / NIS', 'Nilai Akhir', 'Status Pengerjaan', 'Keterangan'];
+        $header = ['No', 'No. Peserta', 'Nama Siswa', 'Kelas', 'Username / NIS', 'Nilai Akhir', 'Status Pengerjaan', 'Keterangan'];
         foreach ($header as $i => $h) {
             $sheet->setCellValue([$i + 1, 4], $h);
         }
@@ -72,15 +102,18 @@ class Grade extends BaseController
             $sheet->setCellValue([1, $row], $r + 1);
             $sheet->setCellValue([2, $row], $g['nomor_peserta'] ?? '-');
             $sheet->setCellValue([3, $row], trim($g['firstname'] . ' ' . $g['lastname']));
-            $sheet->setCellValue([4, $row], $g['username']);
-            $sheet->setCellValue([5, $row], $g['grade'] !== null ? round($g['grade'], 2) : '-');
-            $sheet->setCellValue([6, $row], $statusStr);
-            $sheet->setCellValue([7, $row], $ket);
+            $sheet->setCellValue([4, $row], $g['kelas'] ?? '-');
+            $sheet->setCellValue([5, $row], $g['username']);
+            $sheet->setCellValue([6, $row], $g['grade'] !== null ? round($g['grade'], 2) : '-');
+            $sheet->setCellValue([7, $row], $statusStr);
+            $sheet->setCellValue([8, $row], $ket);
         }
 
         $writer = new Xlsx($spreadsheet);
+        $kelasSuffix = $kelas !== '' ? '_' . preg_replace('/[^A-Za-z0-9_]/', '_', $kelas) : '';
+        $filename = 'Nilai_' . preg_replace('/[^A-Za-z0-9_]/', '_', $subject['nama_mapel']) . $kelasSuffix . '.xlsx';
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header('Content-Disposition: attachment;filename="Nilai_' . preg_replace('/[^A-Za-z0-9_]/', '_', $subject['nama_mapel']) . '.xlsx"');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
         header('Cache-Control: max-age=0');
         $writer->save('php://output');
         exit;
@@ -88,17 +121,20 @@ class Grade extends BaseController
 
     public function exportPdf(int $examId, int $subjectId)
     {
-        $exam    = (new ExamModel())->find($examId);
-        $subject = (new ExamSubjectModel())->find($subjectId);
-        $grades  = $subject['moodle_quiz_id'] 
-            ? (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId) 
+        $exam        = (new ExamModel())->find($examId);
+        $subject     = (new ExamSubjectModel())->find($subjectId);
+        $filterKelas = trim((string)$this->request->getGet('kelas'));
+        $grades      = $subject['moodle_quiz_id']
+            ? (new MoodleGradeModel())->getUnifiedGrades((int)$subject['moodle_quiz_id'], $examId, $subjectId)
             : [];
-        $settings = (new SettingModel())->getAllKeyValue();
+        $grades      = $this->filterAndSortGrades($grades, $filterKelas);
+        $settings    = (new SettingModel())->getAllKeyValue();
 
-        $html    = view('grade/pdf_nilai', compact('exam', 'subject', 'grades', 'settings'));
+        $html    = view('grade/pdf_nilai', compact('exam', 'subject', 'grades', 'settings', 'filterKelas'));
         $mpdf    = new Mpdf(['margin_top' => 12, 'margin_bottom' => 12, 'margin_left' => 15, 'margin_right' => 15]);
         $mpdf->WriteHTML($html);
-        $mpdf->Output("Nilai_{$subject['nama_mapel']}.pdf", 'I');
+        $kelasSuffix = $filterKelas !== '' ? '_' . preg_replace('/[^A-Za-z0-9_]/', '_', $filterKelas) : '';
+        $mpdf->Output("Nilai_{$subject['nama_mapel']}{$kelasSuffix}.pdf", 'I');
         exit;
     }
 
@@ -112,11 +148,15 @@ class Grade extends BaseController
             return redirect()->to(base_url('exam'))->with('error', 'Ujian tidak ditemukan!');
         }
 
-        $subjects = (new ExamSubjectModel())->where('exam_id', $examId)->findAll();
-        $pModel   = new ParticipantModel();
-        
-        $allParticipants = $pModel->where('exam_id', $examId)
-            ->orderBy('kelas', 'ASC')
+        $subjects    = (new ExamSubjectModel())->where('exam_id', $examId)->findAll();
+        $filterKelas = trim((string)$this->request->getGet('kelas'));
+        $pModel      = new ParticipantModel();
+
+        $pQuery = $pModel->where('exam_id', $examId);
+        if ($filterKelas !== '') {
+            $pQuery->where('kelas', $filterKelas);
+        }
+        $allParticipants = $pQuery->orderBy('kelas', 'ASC')
             ->orderBy('nomor_peserta', 'ASC')
             ->findAll();
 
@@ -196,11 +236,15 @@ class Grade extends BaseController
             return redirect()->to(base_url('exam'))->with('error', 'Ujian tidak ditemukan!');
         }
 
-        $subjects = (new ExamSubjectModel())->where('exam_id', $examId)->findAll();
-        $pModel   = new ParticipantModel();
-        
-        $allParticipants = $pModel->where('exam_id', $examId)
-            ->orderBy('kelas', 'ASC')
+        $subjects    = (new ExamSubjectModel())->where('exam_id', $examId)->findAll();
+        $filterKelas = trim((string)$this->request->getGet('kelas'));
+        $pModel      = new ParticipantModel();
+
+        $pQuery = $pModel->where('exam_id', $examId);
+        if ($filterKelas !== '') {
+            $pQuery->where('kelas', $filterKelas);
+        }
+        $allParticipants = $pQuery->orderBy('kelas', 'ASC')
             ->orderBy('nomor_peserta', 'ASC')
             ->findAll();
 

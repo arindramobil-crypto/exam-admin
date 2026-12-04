@@ -20,10 +20,10 @@ $belumUjian = count(array_filter($grades, fn($g) => $g['grade'] === null && ($g[
             <?= esc($exam['nama_ujian']) ?> | Kelas <?= esc($subject['kelas']) ?> | Quiz Moodle #<?= $subject['moodle_quiz_id'] ?>
         </p>
     </div>
-    <div style="display:flex;gap:8px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
         <a href="<?= base_url('grade/'.$exam['id']) ?>" class="btn btn-outline"><i class="fas fa-arrow-left"></i> Kembali</a>
-        <a href="<?= base_url('grade/export-excel/'.$exam['id'].'/'.$subject['id']) ?>" class="btn btn-success"><i class="fas fa-file-excel"></i> Export Excel</a>
-        <a href="<?= base_url('grade/export-pdf/'.$exam['id'].'/'.$subject['id']) ?>" target="_blank" class="btn btn-danger"><i class="fas fa-file-pdf"></i> Export PDF</a>
+        <a href="<?= base_url('grade/export-excel/'.$exam['id'].'/'.$subject['id']) ?>" id="btnExportExcel" class="btn btn-success"><i class="fas fa-file-excel"></i> Export Excel</a>
+        <a href="<?= base_url('grade/export-pdf/'.$exam['id'].'/'.$subject['id']) ?>" id="btnExportPdf" target="_blank" class="btn btn-danger"><i class="fas fa-file-pdf"></i> Export PDF</a>
     </div>
 </div>
 
@@ -104,6 +104,7 @@ $belumUjian = count(array_filter($grades, fn($g) => $g['grade'] === null && ($g[
                     <th style="width:50px">No</th>
                     <th>No. Peserta</th>
                     <th>Nama Lengkap</th>
+                    <th>Kelas</th>
                     <th>Username / NIS</th>
                     <th>Nilai Akhir</th>
                     <th>Status / Keterangan</th>
@@ -128,6 +129,7 @@ $belumUjian = count(array_filter($grades, fn($g) => $g['grade'] === null && ($g[
                     <td class="row-num"><?= $r++ ?></td>
                     <td><span class="badge" style="background:rgba(255,255,255,0.06);font-family:monospace"><?= esc($g['nomor_peserta'] ?? '-') ?></span></td>
                     <td><strong><?= esc($g['firstname'] . ' ' . $g['lastname']) ?></strong></td>
+                    <td><span class="badge badge-draft"><?= esc($g['kelas'] ?? '-') ?></span></td>
                     <td>
                         <code><?= esc($g['username']) ?></code>
                         <?php if(!empty($g['idnumber']) && $g['idnumber'] !== '-'): ?>
@@ -159,7 +161,7 @@ $belumUjian = count(array_filter($grades, fn($g) => $g['grade'] === null && ($g[
                 <?php endforeach; ?>
                 <?php if(empty($grades)): ?>
                 <tr>
-                    <td colspan="7" style="text-align:center;padding:40px;color:var(--muted)">
+                    <td colspan="8" style="text-align:center;padding:40px;color:var(--muted)">
                         <i class="fas fa-inbox" style="font-size:32px;opacity:0.4;display:block;margin-bottom:8px"></i>
                         Belum ada peserta atau data nilai pada Quiz Moodle ini.
                     </td>
@@ -171,11 +173,27 @@ $belumUjian = count(array_filter($grades, fn($g) => $g['grade'] === null && ($g[
 </div>
 
 <script>
+var baseExcelUrl = '<?= base_url('grade/export-excel/'.$exam['id'].'/'.$subject['id']) ?>';
+var basePdfUrl   = '<?= base_url('grade/export-pdf/'.$exam['id'].'/'.$subject['id']) ?>';
+
 function applyFilter() {
-    var search  = (document.getElementById('searchNama')?.value || '').toLowerCase().trim();
-    var kelas   = (document.getElementById('filterKelas')?.value || '').toLowerCase();
-    var sesi    = document.getElementById('filterSesi')?.value || '';
-    var status  = document.getElementById('filterStatus')?.value || '';
+    var search    = (document.getElementById('searchNama')?.value || '').toLowerCase().trim();
+    var kelasRaw  = (document.getElementById('filterKelas')?.value || '').trim();
+    var kelas     = kelasRaw.toLowerCase();
+    var sesi      = document.getElementById('filterSesi')?.value || '';
+    var status    = document.getElementById('filterStatus')?.value || '';
+
+    var btnExcel = document.getElementById('btnExportExcel');
+    var btnPdf   = document.getElementById('btnExportPdf');
+    var qParam   = kelasRaw ? ('?kelas=' + encodeURIComponent(kelasRaw)) : '';
+    if (btnExcel) {
+        btnExcel.href = baseExcelUrl + qParam;
+        btnExcel.innerHTML = '<i class="fas fa-file-excel"></i> Export Excel' + (kelasRaw ? ' (' + kelasRaw + ')' : '');
+    }
+    if (btnPdf) {
+        btnPdf.href = basePdfUrl + qParam;
+        btnPdf.innerHTML = '<i class="fas fa-file-pdf"></i> Export PDF' + (kelasRaw ? ' (' + kelasRaw + ')' : '');
+    }
 
     var rows    = document.querySelectorAll('#gradeTable tbody tr[data-nama]');
     var visible = 0;
