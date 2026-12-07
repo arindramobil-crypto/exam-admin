@@ -215,31 +215,55 @@ class TokenModel extends Model
     }
 
     /**
-     * Save Minimum Working Time in minutes and sync to Moodle config
+     * Get Minimum Working Time mode:
+     * - 'elapsed'   : minimal sudah mengerjakan X menit sejak mulai
+     * - 'remaining' : sisa waktu ujian tinggal kurang dari X menit
      */
-    public function setMinFinishMinutes(int $minutes): bool
+    public function getMinFinishMode(): string
+    {
+        $mode = (string)(new SettingModel())->getVal('cbt_min_finish_mode', 'elapsed');
+        return in_array($mode, ['elapsed', 'remaining'], true) ? $mode : 'elapsed';
+    }
+
+    /**
+     * Save Minimum Working Time in minutes + mode and sync to Moodle config
+     */
+    public function setMinFinishMinutes(int $minutes, ?string $mode = null): bool
     {
         $minutes = max(0, $minutes);
-        (new SettingModel())->setVal('cbt_min_finish_minutes', (string)$minutes);
+        $settingModel = new SettingModel();
+        $settingModel->setVal('cbt_min_finish_minutes', (string)$minutes);
+
+        if ($mode === null) {
+            $mode = $this->getMinFinishMode();
+        }
+        $mode = in_array($mode, ['elapsed', 'remaining'], true) ? $mode : 'elapsed';
+        $settingModel->setVal('cbt_min_finish_mode', $mode);
 
         // Sync to Moodle mdl_config_plugins for local_cbt_kiosk
         try {
             $moodleDb = Database::connect('moodle', false);
             if ($moodleDb) {
-                $existing = $moodleDb->table('config_plugins')
-                    ->where('plugin', 'local_cbt_kiosk')
-                    ->where('name', 'min_finish_minutes')
-                    ->get()->getRowArray();
-                if ($existing) {
-                    $moodleDb->table('config_plugins')
-                        ->where('id', $existing['id'])
-                        ->update(['value' => (string)$minutes]);
-                } else {
-                    $moodleDb->table('config_plugins')->insert([
-                        'plugin' => 'local_cbt_kiosk',
-                        'name'   => 'min_finish_minutes',
-                        'value'  => (string)$minutes,
-                    ]);
+                $syncItems = [
+                    'min_finish_minutes' => (string)$minutes,
+                    'min_finish_mode'    => $mode,
+                ];
+                foreach ($syncItems as $name => $val) {
+                    $existing = $moodleDb->table('config_plugins')
+                        ->where('plugin', 'local_cbt_kiosk')
+                        ->where('name', $name)
+                        ->get()->getRowArray();
+                    if ($existing) {
+                        $moodleDb->table('config_plugins')
+                            ->where('id', $existing['id'])
+                            ->update(['value' => $val]);
+                    } else {
+                        $moodleDb->table('config_plugins')->insert([
+                            'plugin' => 'local_cbt_kiosk',
+                            'name'   => $name,
+                            'value'  => $val,
+                        ]);
+                    }
                 }
             }
         } catch (Throwable $e) {

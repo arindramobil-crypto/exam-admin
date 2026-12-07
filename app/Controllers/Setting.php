@@ -40,7 +40,8 @@ class Setting extends BaseController
             if ($val !== null) {
                 $settingModel->setVal($f, trim($val));
                 if ($f === 'cbt_min_finish_minutes') {
-                    (new \App\Models\TokenModel())->setMinFinishMinutes((int)$val);
+                    $mode = (string)($this->request->getPost('cbt_min_finish_mode') ?: 'elapsed');
+                    (new \App\Models\TokenModel())->setMinFinishMinutes((int)$val, $mode);
                 }
             }
         }

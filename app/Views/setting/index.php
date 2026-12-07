@@ -138,9 +138,13 @@
                         <p style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.5">
                             Menentukan berapa menit minimal siswa harus mengerjakan sebelum tombol <strong>"Kumpulkan semua dan selesai"</strong> di Moodle dapat ditekan. Jika belum mencapai batas waktu, tombol selesai akan terkunci otomatis dengan jam hitung mundur.
                         </p>
-                        <div style="display:flex;align-items:center;gap:10px">
-                            <input type="number" name="cbt_min_finish_minutes" value="<?= (int)($settings['cbt_min_finish_minutes'] ?? 0) ?>" min="0" max="300" class="form-control" style="width:130px;font-weight:700;font-size:16px">
+                        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                            <input type="number" name="cbt_min_finish_minutes" value="<?= (int)($settings['cbt_min_finish_minutes'] ?? 0) ?>" min="0" max="300" class="form-control" style="width:120px;font-weight:700;font-size:16px">
                             <span style="font-size:13px;font-weight:600;color:var(--text)">Menit</span>
+                            <select name="cbt_min_finish_mode" class="form-control" style="width:auto;min-width:260px">
+                                <option value="remaining" <?= (($settings['cbt_min_finish_mode'] ?? 'elapsed') === 'remaining') ? 'selected' : '' ?>>Sisa waktu kurang dari X menit (menjelang selesai)</option>
+                                <option value="elapsed" <?= (($settings['cbt_min_finish_mode'] ?? 'elapsed') !== 'remaining') ? 'selected' : '' ?>>Minimal sudah mengerjakan X menit (sejak mulai)</option>
+                            </select>
                         </div>
                         <small style="color:var(--muted);font-size:11px;margin-top:6px;display:block">
                             * Isi <strong>0</strong> jika siswa bebas mengumpulkan kapan saja tanpa batas minimal pengerjaan. Pengaturan ini juga dapat diatur cepat saat ujian berjalan di menu <strong>Rilis Token CBT</strong>.

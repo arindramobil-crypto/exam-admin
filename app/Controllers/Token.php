@@ -37,6 +37,7 @@ class Token extends BaseController
         $recentTokens = $this->tokenModel->getTokenHistoryWithDetails($examId, 25);
         $proctorPin = $this->tokenModel->getProctorPin();
         $minFinishMinutes = $this->tokenModel->getMinFinishMinutes();
+        $minFinishMode    = $this->tokenModel->getMinFinishMode();
 
         return view('token/index', [
             'title'            => 'Rilis Token CBT',
@@ -46,6 +47,7 @@ class Token extends BaseController
             'recentTokens'     => $recentTokens,
             'proctorPin'       => $proctorPin,
             'minFinishMinutes' => $minFinishMinutes,
+            'minFinishMode'    => $minFinishMode,
         ]);
     }
 
@@ -65,12 +67,17 @@ class Token extends BaseController
         if ($minutes < 0) {
             $minutes = 0;
         }
+        $mode = (string)($this->request->getPost('min_finish_mode') ?: 'elapsed');
 
-        $this->tokenModel->setMinFinishMinutes($minutes);
+        $this->tokenModel->setMinFinishMinutes($minutes, $mode);
 
-        $msg = $minutes > 0
-            ? 'Ketentuan waktu minimal pengerjaan berhasil disimpan: ' . $minutes . ' menit. Siswa baru dapat menyelesaikan ujian setelah mengerjakan minimal ' . $minutes . ' menit.'
-            : 'Ketentuan waktu minimal pengerjaan dinonaktifkan (siswa dapat menyelesaikan ujian kapan saja).';
+        if ($minutes <= 0) {
+            $msg = 'Ketentuan waktu minimal pengerjaan dinonaktifkan (siswa dapat menyelesaikan ujian kapan saja).';
+        } elseif ($mode === 'remaining') {
+            $msg = "Ketentuan waktu selesai disimpan: Siswa baru bisa selesai jika sisa waktu ujian kurang dari {$minutes} menit.";
+        } else {
+            $msg = "Ketentuan waktu minimal disimpan: Siswa baru bisa selesai setelah mengerjakan minimal {$minutes} menit.";
+        }
 
         return redirect()->back()->with('success', $msg);
     }
