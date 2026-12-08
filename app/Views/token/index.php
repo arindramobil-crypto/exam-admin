@@ -17,17 +17,35 @@
     <!-- Active Token Box & Generator -->
     <div>
         <!-- Active Token Display Card -->
-        <div class="card mb-4" style="margin-bottom:24px;border:2px solid <?= !empty($activeToken) && $activeToken['is_active'] ? 'var(--accent)' : 'var(--border)' ?>">
+        <?php $curTokenMode = $tokenMode ?? 'token'; ?>
+        <div class="card mb-4" style="margin-bottom:24px;border:2px solid <?= ($curTokenMode === 'no_token') ? '#10b981' : (!empty($activeToken) && $activeToken['is_active'] ? 'var(--accent)' : 'var(--border)') ?>">
             <div class="card-header" style="background:var(--surface2)">
-                <span class="card-title"><i class="fas fa-broadcast-tower"></i> Token Aktif Saat Ini</span>
-                <?php if(!empty($activeToken) && $activeToken['is_active']): ?>
-                    <span class="badge badge-aktif"><i class="fas fa-check-circle" style="margin-right:4px"></i> Aktif</span>
+                <span class="card-title"><i class="fas fa-broadcast-tower"></i> Status Akses &amp; Token Ujian</span>
+                <?php if($curTokenMode === 'no_token'): ?>
+                    <span class="badge badge-aktif"><i class="fas fa-unlock" style="margin-right:4px"></i> Mode Tanpa Token Aktif</span>
+                <?php elseif(!empty($activeToken) && $activeToken['is_active']): ?>
+                    <span class="badge badge-aktif"><i class="fas fa-check-circle" style="margin-right:4px"></i> Token Aktif</span>
                 <?php else: ?>
                     <span class="badge badge-absen"><i class="fas fa-times-circle" style="margin-right:4px"></i> Tidak Ada Token Aktif</span>
                 <?php endif; ?>
             </div>
             <div class="card-body" style="text-align:center;padding:30px 20px">
-                <?php if(!empty($activeToken) && $activeToken['is_active']): ?>
+                <?php if($curTokenMode === 'no_token'): ?>
+                    <div style="padding:10px">
+                        <i class="fas fa-door-open" style="font-size:44px;color:#10b981;margin-bottom:12px;display:block"></i>
+                        <div style="font-size:20px;font-weight:800;color:#10b981;margin-bottom:6px">UJIAN TANPA TOKEN AKTIF</div>
+                        <p style="font-size:13px;color:var(--muted);max-width:360px;margin:0 auto 18px auto;line-height:1.5">
+                            Password kuis di Moodle dikosongkan. Peserta dapat langsung masuk dan mengerjakan ujian tanpa memasukkan kode token.
+                        </p>
+                        <form action="<?= base_url('token/save-mode/'.$exam['id']) ?>" method="POST" style="display:inline-block">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="mode" value="token">
+                            <button type="submit" class="btn btn-outline" style="border-color:rgba(99,102,241,0.5);color:#a5b4fc">
+                                <i class="fas fa-key"></i> Kembalikan ke Mode Wajib Token
+                            </button>
+                        </form>
+                    </div>
+                <?php elseif(!empty($activeToken) && $activeToken['is_active']): ?>
                     <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px">Kode Token CBT:</div>
                     <div style="font-size:56px;font-weight:900;letter-spacing:8px;color:#fff;background:linear-gradient(135deg, var(--accent), var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin:10px 0;font-family:'Courier New', monospace">
                         <?= esc($activeToken['token']) ?>
@@ -174,14 +192,27 @@
             </div>
         </div>
 
-        <!-- Form Rilis Token Baru -->
+        <!-- Form Rilis Token Baru / Mode Tanpa Token -->
         <div class="card">
             <div class="card-header">
-                <span class="card-title"><i class="fas fa-plus-circle"></i> Rilis / Perbarui Token Baru</span>
+                <span class="card-title"><i class="fas fa-plus-circle"></i> Rilis Token Mapel / Tanpa Token</span>
             </div>
             <div class="card-body">
                 <form action="<?= base_url('token/generate/'.$exam['id']) ?>" method="POST">
                     <?= csrf_field() ?>
+                    <div class="form-group">
+                        <label class="form-label">Pilih Mode Akses Ujian</label>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px">
+                            <label style="display:flex;align-items:center;gap:8px;background:var(--surface2);padding:10px 12px;border-radius:8px;border:1px solid var(--border);cursor:pointer;font-size:12.5px">
+                                <input type="radio" name="access_mode" value="token" <?= ($curTokenMode !== 'no_token') ? 'checked' : '' ?> onchange="toggleAccessModeUI(this.value)">
+                                <span><i class="fas fa-key" style="color:var(--accent);margin-right:4px"></i> <strong>Pakai Token</strong></span>
+                            </label>
+                            <label style="display:flex;align-items:center;gap:8px;background:var(--surface2);padding:10px 12px;border-radius:8px;border:1px solid var(--border);cursor:pointer;font-size:12.5px">
+                                <input type="radio" name="access_mode" value="no_token" <?= ($curTokenMode === 'no_token') ? 'checked' : '' ?> onchange="toggleAccessModeUI(this.value)">
+                                <span><i class="fas fa-unlock" style="color:#10b981;margin-right:4px"></i> <strong>Tanpa Token</strong></span>
+                            </label>
+                        </div>
+                    </div>
                     <div class="form-group">
                         <label class="form-label">Pilih Mapel (Opsional)</label>
                         <select name="subject_id" class="form-control">
@@ -191,7 +222,7 @@
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" id="tokenDurationGroup" style="<?= ($curTokenMode === 'no_token') ? 'display:none' : '' ?>">
                         <label class="form-label">Masa Berlaku Token (Menit)</label>
                         <select name="durasi_menit" class="form-control">
                             <option value="15" selected>15 Menit (Standar)</option>
@@ -201,12 +232,35 @@
                             <option value="120">120 Menit (2 Jam)</option>
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px">
-                        <i class="fas fa-sync-alt"></i> Rilis Token Sekarang
+                    <button type="submit" id="btnSubmitTokenMode" class="btn <?= ($curTokenMode === 'no_token') ? 'btn-success' : 'btn-primary' ?>" style="width:100%;justify-content:center;padding:12px">
+                        <?php if($curTokenMode === 'no_token'): ?>
+                            <i class="fas fa-unlock"></i> Aktifkan Ujian Tanpa Token
+                        <?php else: ?>
+                            <i class="fas fa-sync-alt"></i> Rilis Token Sekarang
+                        <?php endif; ?>
                     </button>
                 </form>
             </div>
         </div>
+        <script>
+        function toggleAccessModeUI(mode) {
+            var dur = document.getElementById('tokenDurationGroup');
+            var btn = document.getElementById('btnSubmitTokenMode');
+            if (mode === 'no_token') {
+                if (dur) dur.style.display = 'none';
+                if (btn) {
+                    btn.className = 'btn btn-success';
+                    btn.innerHTML = '<i class="fas fa-unlock"></i> Aktifkan Ujian Tanpa Token';
+                }
+            } else {
+                if (dur) dur.style.display = 'block';
+                if (btn) {
+                    btn.className = 'btn btn-primary';
+                    btn.innerHTML = '<i class="fas fa-sync-alt"></i> Rilis Token Sekarang';
+                }
+            }
+        }
+        </script>
     </div>
 
     <!-- Riwayat Token -->

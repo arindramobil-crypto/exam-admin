@@ -38,6 +38,7 @@ class Token extends BaseController
         $proctorPin = $this->tokenModel->getProctorPin();
         $minFinishMinutes = $this->tokenModel->getMinFinishMinutes();
         $minFinishMode    = $this->tokenModel->getMinFinishMode();
+        $tokenMode        = $this->tokenModel->getTokenMode();
 
         return view('token/index', [
             'title'            => 'Rilis Token CBT',
@@ -48,6 +49,7 @@ class Token extends BaseController
             'proctorPin'       => $proctorPin,
             'minFinishMinutes' => $minFinishMinutes,
             'minFinishMode'    => $minFinishMode,
+            'tokenMode'        => $tokenMode,
         ]);
     }
 
@@ -84,12 +86,34 @@ class Token extends BaseController
 
     public function generate(int $examId)
     {
+        $accessMode  = (string)($this->request->getPost('access_mode') ?: 'token');
         $subjectId   = $this->request->getPost('subject_id') ? (int)$this->request->getPost('subject_id') : null;
-        $durasiMenit = (int)($this->request->getPost('durasi_menit') ?: 15);
 
+        if ($accessMode === 'no_token') {
+            $this->tokenModel->activateNoToken($examId, $subjectId);
+            $msg = $subjectId
+                ? 'Mode Tanpa Token diaktifkan untuk mapel terpilih. Siswa dapat langsung masuk mengerjakan tanpa token.'
+                : 'Mode Tanpa Token diaktifkan untuk semua mapel. Siswa dapat langsung masuk mengerjakan tanpa token.';
+            return redirect()->to(base_url('token/' . $examId))->with('success', $msg);
+        }
+
+        $durasiMenit = (int)($this->request->getPost('durasi_menit') ?: 15);
         $token = $this->tokenModel->generateToken($examId, $subjectId, $durasiMenit);
 
         return redirect()->to(base_url('token/' . $examId))->with('success', 'Token baru berhasil dirilis: ' . $token['token']);
+    }
+
+    public function saveMode(int $examId)
+    {
+        $mode = (string)($this->request->getPost('mode') ?: 'token');
+        if ($mode === 'no_token') {
+            $subjectId = $this->request->getPost('subject_id') ? (int)$this->request->getPost('subject_id') : null;
+            $this->tokenModel->activateNoToken($examId, $subjectId);
+            return redirect()->to(base_url('token/' . $examId))->with('success', 'Mode Tanpa Token berhasil diaktifkan.');
+        }
+
+        $this->tokenModel->activateTokenMode();
+        return redirect()->to(base_url('token/' . $examId))->with('success', 'Mode Rilis Token diaktifkan. Silakan rilis token baru untuk membuka soal.');
     }
 
     public function deactivate(int $id)

@@ -55,10 +55,113 @@ class TokenModel extends Model
         $id = $this->insert($data);
         $data['id'] = $id;
 
+        // Ensure token mode is set to 'token'
+        (new SettingModel())->setVal('cbt_token_mode', 'token');
+        $this->syncMoodlePluginConfig('token_mode', 'token');
+        $this->syncMoodlePluginConfig('no_token_quiz_ids', '');
+
         // Sync token to Moodle Quiz password so students must use it to start the quiz
         $this->syncToMoodleQuiz($examId, $subjectId, $tokenStr);
 
         return $data;
+    }
+
+    /**
+     * Get current token access mode ('token' or 'no_token')
+     */
+    public function getTokenMode(): string
+    {
+        $mode = (string)(new SettingModel())->getVal('cbt_token_mode', 'token');
+        return ($mode === 'no_token') ? 'no_token' : 'token';
+    }
+
+    /**
+     * Helper to upsert a setting into Moodle mdl_config_plugins for local_cbt_kiosk
+     */
+    public function syncMoodlePluginConfig(string $name, string $value): void
+    {
+        try {
+            $moodleDb = Database::connect('moodle', false);
+            if (!$moodleDb) {
+                return;
+            }
+            $existing = $moodleDb->table('config_plugins')
+                ->where('plugin', 'local_cbt_kiosk')
+                ->where('name', $name)
+                ->get()->getRowArray();
+            if ($existing) {
+                $moodleDb->table('config_plugins')
+                    ->where('id', $existing['id'])
+                    ->update(['value' => $value]);
+            } else {
+                $moodleDb->table('config_plugins')->insert([
+                    'plugin' => 'local_cbt_kiosk',
+                    'name'   => $name,
+                    'value'  => $value,
+                ]);
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'TokenModel::syncMoodlePluginConfig failed: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Activate No-Token mode: clear quiz passwords in Moodle so students enter without token,
+     * and tell local_cbt_kiosk which quiz IDs are open without token.
+     */
+    public function activateNoToken(int $examId, ?int $subjectId = null): void
+    {
+        (new SettingModel())->setVal('cbt_token_mode', 'no_token');
+
+        // Deactivate active tokens in exam_tokens
+        $q = $this->where('exam_id', $examId)->where('is_active', 1);
+        if ($subjectId) {
+            $q->where('subject_id', $subjectId);
+        }
+        $q->set(['is_active' => 0])->update();
+
+        // Clear Moodle quiz passwords & collect quiz IDs
+        $subjectModel = new ExamSubjectModel();
+        if ($subjectId) {
+            $sub = $subjectModel->find($subjectId);
+            $subjects = $sub ? [$sub] : [];
+        } else {
+            $subjects = $subjectModel->where('exam_id', $examId)->findAll();
+        }
+
+        $quizIds = [];
+        try {
+            $moodleDb = Database::connect('moodle', false);
+            foreach ($subjects as $s) {
+                if (!empty($s['moodle_quiz_id'])) {
+                    $qid = (int)$s['moodle_quiz_id'];
+                    $quizIds[] = $qid;
+                    if ($moodleDb) {
+                        $moodleDb->table('quiz')
+                            ->where('id', $qid)
+                            ->update([
+                                'password'     => '',
+                                'timemodified' => time(),
+                            ]);
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'TokenModel::activateNoToken failed: ' . $e->getMessage());
+        }
+
+        $this->syncMoodlePluginConfig('token_mode', 'no_token');
+        $this->syncMoodlePluginConfig('no_token_quiz_ids', implode(',', array_unique($quizIds)));
+    }
+
+    /**
+     * Switch back to Token-Required mode
+     */
+    public function activateTokenMode(): void
+    {
+        (new SettingModel())->setVal('cbt_token_mode', 'token');
+        $this->syncMoodlePluginConfig('token_mode', 'token');
+        $this->syncMoodlePluginConfig('no_token_quiz_ids', '');
     }
 
     public function getActiveToken(int $examId, ?int $subjectId = null): ?array
