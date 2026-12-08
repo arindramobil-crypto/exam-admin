@@ -26,11 +26,11 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->post('exam/store', 'Exam::store');
     $routes->get('exam/edit/(:num)', 'Exam::edit/$1');
     $routes->post('exam/update/(:num)', 'Exam::update/$1');
-    $routes->get('exam/delete/(:num)', 'Exam::delete/$1');
+    $routes->post('exam/delete/(:num)', 'Exam::delete/$1');
     $routes->get('exam/set-active/(:num)', 'Exam::setActive/$1');
     $routes->get('exam/subjects/(:num)', 'Exam::subjects/$1');
     $routes->post('exam/subjects/(:num)/add', 'Exam::addSubject/$1');
-    $routes->get('exam/subjects/delete/(:num)', 'Exam::deleteSubject/$1');
+    $routes->post('exam/subjects/delete/(:num)', 'Exam::deleteSubject/$1');
 
     // Participants
     $routes->get('participant', 'Participant::index');
@@ -45,11 +45,11 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->post('participant/(:num)/import-excel', 'Participant::importExcel/$1');
     $routes->get('participant/(:num)/sync-moodle', 'Participant::syncToMoodle/$1');
     $routes->get('participant/download-template', 'Participant::downloadTemplateExcel');
-    $routes->get('participant/delete/(:num)', 'Participant::delete/$1');
+    $routes->post('participant/delete/(:num)', 'Participant::delete/$1');
     $routes->post('participant/update/(:num)', 'Participant::update/$1');
-    $routes->match(['get', 'post'], 'participant/(:num)/reset-all', 'Participant::resetAll/$1');
-    $routes->match(['get', 'post'], 'participant/(:num)/reset-allocation', 'Participant::resetAllocation/$1');
-    $routes->match(['get', 'post'], 'participant/(:num)/reset-passwords', 'Participant::resetPasswords/$1');
+    $routes->post('participant/(:num)/reset-all', 'Participant::resetAll/$1', ['filter' => 'auth:superadmin']);
+    $routes->post('participant/(:num)/reset-allocation', 'Participant::resetAllocation/$1', ['filter' => 'auth:superadmin']);
+    $routes->post('participant/(:num)/reset-passwords', 'Participant::resetPasswords/$1', ['filter' => 'auth:superadmin']);
 
     // Rooms
     $routes->get('room', 'Room::index');
@@ -57,7 +57,7 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->post('room/store', 'Room::store');
     $routes->get('room/edit/(:num)', 'Room::edit/$1');
     $routes->post('room/update/(:num)', 'Room::update/$1');
-    $routes->get('room/delete/(:num)', 'Room::delete/$1');
+    $routes->post('room/delete/(:num)', 'Room::delete/$1');
     $routes->get('room/denah/(:num)', 'Room::denah/$1');
     $routes->get('room/denah/(:num)/(:num)', 'Room::denah/$1/$2');
 
@@ -96,7 +96,7 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->post('token/save-mode/(:num)', 'Token::saveMode/$1');
     $routes->post('token/save-proctor-pin/(:num)', 'Token::saveProctorPin/$1');
     $routes->post('token/save-min-finish-minutes/(:num)', 'Token::saveMinFinishMinutes/$1');
-    $routes->get('token/deactivate/(:num)', 'Token::deactivate/$1');
+    $routes->post('token/deactivate/(:num)', 'Token::deactivate/$1');
     $routes->get('token/display/(:num)', 'Token::display/$1');
     $routes->get('token/get-active-json/(:num)', 'Token::getActiveTokenJson/$1');
 
@@ -104,7 +104,7 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->get('supervisor', 'Supervisor::index');
     $routes->get('supervisor/(:num)', 'Supervisor::index/$1');
     $routes->post('supervisor/store/(:num)', 'Supervisor::store/$1');
-    $routes->get('supervisor/delete/(:num)', 'Supervisor::delete/$1');
+    $routes->post('supervisor/delete/(:num)', 'Supervisor::delete/$1');
     $routes->get('supervisor/print-jadwal/(:num)', 'Supervisor::printJadwal/$1');
 
     // Item Analysis (Analisis Butir Soal)
@@ -125,15 +125,15 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->get('moodle/students/(:num)', 'Moodle::studentsByCourse/$1');
     $routes->get('moodle/live-attempts/(:num)', 'Moodle::liveAttempts/$1');
 
-    // Settings (School Profile, Logo & Kop Surat)
-    $routes->get('setting', 'Setting::index');
-    $routes->post('setting/save', 'Setting::save');
+    // Settings (School Profile, Logo & Kop Surat) - Superadmin only
+    $routes->get('setting', 'Setting::index', ['filter' => 'auth:superadmin']);
+    $routes->post('setting/save', 'Setting::save', ['filter' => 'auth:superadmin']);
 
-    // Admin & Operator Users Management
-    $routes->get('user', 'User::index');
-    $routes->get('user/create', 'User::create');
-    $routes->post('user/store', 'User::store');
-    $routes->get('user/edit/(:num)', 'User::edit/$1');
-    $routes->post('user/update/(:num)', 'User::update/$1');
-    $routes->get('user/delete/(:num)', 'User::delete/$1');
+    // Admin & Operator Users Management - Superadmin only
+    $routes->get('user', 'User::index', ['filter' => 'auth:superadmin']);
+    $routes->get('user/create', 'User::create', ['filter' => 'auth:superadmin']);
+    $routes->post('user/store', 'User::store', ['filter' => 'auth:superadmin']);
+    $routes->get('user/edit/(:num)', 'User::edit/$1', ['filter' => 'auth:superadmin']);
+    $routes->post('user/update/(:num)', 'User::update/$1', ['filter' => 'auth:superadmin']);
+    $routes->post('user/delete/(:num)', 'User::delete/$1', ['filter' => 'auth:superadmin']);
 });

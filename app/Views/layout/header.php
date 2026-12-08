@@ -566,8 +566,11 @@ $allExams   = \App\Libraries\ExamContext::getAllExams();
         <div class="confirm-title" id="confirmTitle"><i class="fas fa-exclamation-triangle" style="color:var(--danger)"></i> Konfirmasi</div>
         <div class="confirm-msg" id="confirmMsg">Apakah Anda yakin ingin melanjutkan tindakan ini?</div>
         <div class="confirm-actions">
-            <button class="btn btn-outline" onclick="closeConfirm()">Batal</button>
-            <a href="#" id="confirmBtn" class="btn btn-danger">Ya, Lanjutkan</a>
+            <button type="button" class="btn btn-outline" onclick="closeConfirm()">Batal</button>
+            <form id="confirmPostForm" method="POST" action="" style="display:inline;margin:0">
+                <?= csrf_field() ?>
+                <button type="submit" id="confirmBtn" class="btn btn-danger">Ya, Lanjutkan</button>
+            </form>
         </div>
     </div>
 </div>
@@ -624,8 +627,9 @@ function toggleSidebar() {
 function showConfirm(url, title, msg, btnClass) {
     document.getElementById('confirmTitle').innerHTML = '<i class="fas fa-exclamation-triangle" style="color:var(--danger)"></i> ' + (title || 'Konfirmasi');
     document.getElementById('confirmMsg').textContent = msg || 'Apakah Anda yakin ingin melanjutkan?';
+    var form = document.getElementById('confirmPostForm');
+    if (form) form.action = url;
     var btn = document.getElementById('confirmBtn');
-    btn.href = url;
     btn.className = 'btn ' + (btnClass || 'btn-danger');
     btn.innerHTML = '<i class="fas fa-check"></i> Ya, Lanjutkan';
     document.getElementById('confirmOverlay').classList.add('show');
