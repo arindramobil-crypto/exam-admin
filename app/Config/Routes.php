@@ -44,6 +44,7 @@ $routes->group('', ['filter' => 'auth'], function($routes) {
     $routes->get('participant/export-excel/(:num)', 'Participant::exportExcel/$1');
     $routes->post('participant/(:num)/import-excel', 'Participant::importExcel/$1');
     $routes->get('participant/(:num)/sync-moodle', 'Participant::syncToMoodle/$1');
+    $routes->post('participant/(:num)/sync-moodle-batch', 'Participant::syncToMoodleBatch/$1');
     $routes->get('participant/download-template', 'Participant::downloadTemplateExcel');
     $routes->post('participant/delete/(:num)', 'Participant::delete/$1');
     $routes->post('participant/update/(:num)', 'Participant::update/$1');

@@ -123,13 +123,149 @@
                 </button>
             </form>
 
-            <!-- Form Sync Massal ke Moodle -->
-            <a href="<?= base_url('participant/'.$exam['id'].'/sync-moodle') ?>" class="btn btn-sm btn-primary" style="justify-content:center;font-size:12px" onclick="return confirm('Sinkronkan seluruh peserta ujian ini menjadi akun Moodle aktif?')">
+            <!-- Form Sync Massal ke Moodle (Batch 100 per AJAX) -->
+            <button type="button" id="btnStartSyncMoodle" class="btn btn-sm btn-primary" style="justify-content:center;font-size:12px" onclick="startBatchSyncMoodle()">
                 <i class="fas fa-sync-alt"></i> Sinkronkan Akun ke Moodle
-            </a>
+            </button>
         </div>
     </div>
 </div>
+
+<!-- Modal Progress Sync Batch ke Moodle -->
+<div id="syncMoodleModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:99999;align-items:center;justify-content:center;padding:16px">
+    <div style="background:var(--surface, #1e293b);border:1px solid var(--border, #334155);border-radius:14px;padding:24px;max-width:520px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,0.6)">
+        <h4 style="margin:0 0 8px;color:#fff;font-size:16px;display:flex;align-items:center;gap:8px">
+            <i class="fas fa-sync-alt fa-spin" id="syncModalIcon" style="color:var(--accent)"></i>
+            <span id="syncModalTitle">Menyinkronkan Peserta ke Moodle...</span>
+        </h4>
+        <p id="syncProgressText" style="font-size:13px;color:var(--muted);margin-bottom:14px">Memulai batch pertama (100 siswa per tahap)...</p>
+
+        <div style="background:rgba(15,23,42,0.7);border-radius:999px;height:14px;overflow:hidden;border:1px solid var(--border);margin-bottom:14px">
+            <div id="syncProgressBar" style="width:0%;height:100%;background:linear-gradient(90deg,var(--accent),#10b981);transition:width 0.3s ease"></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center">
+            <div style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.25);border-radius:8px;padding:8px">
+                <div style="font-size:11px;color:#10b981">Akun Sukses</div>
+                <div id="syncStatOk" style="font-size:18px;font-weight:800;color:#10b981">0</div>
+            </div>
+            <div style="background:rgba(99,102,241,0.1);border:1px solid rgba(99,102,241,0.25);border-radius:8px;padding:8px">
+                <div style="font-size:11px;color:#a5b4fc">Kursus Enrol</div>
+                <div id="syncStatEnrol" style="font-size:18px;font-weight:800;color:#a5b4fc">0</div>
+            </div>
+            <div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:8px;padding:8px">
+                <div style="font-size:11px;color:#fca5a5">Gagal</div>
+                <div id="syncStatFail" style="font-size:18px;font-weight:800;color:#ef4444">0</div>
+            </div>
+        </div>
+
+        <div id="syncFailedBox" style="display:none;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:10px;margin-bottom:14px;max-height:150px;overflow-y:auto">
+            <div style="font-size:12px;font-weight:700;color:#fca5a5;margin-bottom:6px">Daftar NIS Gagal Sinkron:</div>
+            <ul id="syncFailedList" style="margin:0;padding-left:18px;font-size:11.5px;color:#fecaca;line-height:1.5"></ul>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" id="btnCloseSyncModal" class="btn btn-sm btn-primary" style="display:none" onclick="window.location.reload()">
+                <i class="fas fa-check"></i> Selesai &amp; Muat Ulang
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+function startBatchSyncMoodle() {
+    if (!confirm('Sinkronkan seluruh peserta ujian ini ke Moodle secara bertahap (100 siswa per batch)?')) {
+        return;
+    }
+    var modal      = document.getElementById('syncMoodleModal');
+    var bar        = document.getElementById('syncProgressBar');
+    var txt        = document.getElementById('syncProgressText');
+    var icon       = document.getElementById('syncModalIcon');
+    var title      = document.getElementById('syncModalTitle');
+    var statOk     = document.getElementById('syncStatOk');
+    var statEnrol  = document.getElementById('syncStatEnrol');
+    var statFail   = document.getElementById('syncStatFail');
+    var failBox    = document.getElementById('syncFailedBox');
+    var failList   = document.getElementById('syncFailedList');
+    var closeBtn   = document.getElementById('btnCloseSyncModal');
+
+    modal.style.display = 'flex';
+    bar.style.width = '0%';
+    failBox.style.display = 'none';
+    failList.innerHTML = '';
+    closeBtn.style.display = 'none';
+
+    var csrfName = '<?= csrf_token() ?>';
+    var csrfHash = '<?= csrf_hash() ?>';
+    var totalOk = 0, totalEnrol = 0, totalFail = 0;
+
+    function runNext(offset) {
+        var fd = new FormData();
+        fd.append('offset', offset);
+        fd.append('limit', 100);
+        fd.append(csrfName, csrfHash);
+
+        fetch('<?= base_url('participant/'.$exam['id'].'/sync-moodle-batch') ?>', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.csrf_hash) csrfHash = data.csrf_hash;
+            if (!data.success) {
+                icon.className = 'fas fa-exclamation-triangle';
+                icon.style.color = '#ef4444';
+                title.textContent = 'Sinkronisasi Gagal';
+                txt.textContent = data.message || 'Terjadi kesalahan.';
+                closeBtn.style.display = 'inline-flex';
+                return;
+            }
+
+            totalOk    += (data.synced || 0);
+            totalEnrol += (data.enrolled || 0);
+            var fails   = data.failed || [];
+            totalFail  += fails.length;
+
+            statOk.textContent    = totalOk;
+            statEnrol.textContent = totalEnrol;
+            statFail.textContent  = totalFail;
+
+            if (fails.length > 0) {
+                failBox.style.display = 'block';
+                fails.forEach(function(f) {
+                    var li = document.createElement('li');
+                    li.textContent = (f.nis || '-') + ' (' + (f.nama || '-') + ') — ' + (f.error || 'Gagal');
+                    failList.appendChild(li);
+                });
+            }
+
+            var pct = data.total > 0 ? Math.min(100, Math.round((data.next_offset / data.total) * 100)) : 100;
+            bar.style.width = pct + '%';
+            txt.textContent = 'Memproses ' + Math.min(data.next_offset, data.total) + ' dari ' + data.total + ' peserta (' + pct + '%)...';
+
+            if (!data.done) {
+                runNext(data.next_offset);
+            } else {
+                icon.className = 'fas fa-check-circle';
+                icon.style.color = '#10b981';
+                title.textContent = 'Sinkronisasi Selesai!';
+                txt.textContent = 'Seluruh ' + data.total + ' peserta telah diproses.';
+                closeBtn.style.display = 'inline-flex';
+            }
+        })
+        .catch(function() {
+            icon.className = 'fas fa-exclamation-triangle';
+            icon.style.color = '#ef4444';
+            title.textContent = 'Koneksi Terputus';
+            txt.textContent = 'Terjadi gangguan jaringan saat memproses batch pada offset ' + offset + '.';
+            closeBtn.style.display = 'inline-flex';
+        });
+    }
+
+    runNext(0);
+}
+</script>
 
 <!-- Tabel Daftar Peserta -->
 <div class="card">

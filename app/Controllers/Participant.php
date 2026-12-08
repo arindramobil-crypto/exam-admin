@@ -657,22 +657,11 @@ class Participant extends BaseController
     }
 
     /**
-     * Batch sync all existing participants in this exam to Moodle accounts & enrolments
+    /**
+     * Collect all unique Moodle course IDs linked to subjects of an exam.
      */
-    public function syncToMoodle(int $examId)
+    private function getExamCourseIds(int $examId): array
     {
-        // Hilangkan batas waktu eksekusi untuk batch besar
-        @set_time_limit(0);
-        @ini_set('max_execution_time', '0');
-        @ini_set('memory_limit', '512M');
-
-        $pModel = new ParticipantModel();
-        $participants = $pModel->where('exam_id', $examId)->findAll();
-
-        if (empty($participants)) {
-            return redirect()->back()->with('error', 'Data peserta kosong!');
-        }
-
         $subjects = (new ExamSubjectModel())->where('exam_id', $examId)->findAll();
         $courseIds = [];
         foreach ($subjects as $s) {
@@ -685,14 +674,23 @@ class Participant extends BaseController
                 }
             }
         }
-        $courseIds = array_unique(array_filter($courseIds));
+        return array_values(array_unique(array_filter($courseIds)));
+    }
 
+    /**
+     * Sync a slice of participants to Moodle accounts, cohorts, and course enrolments.
+     */
+    private function processSyncParticipantsSlice(array $participants, array $courseIds): array
+    {
+        $pModel          = new ParticipantModel();
         $moodleUserModel = new MoodleUserModel();
-        $synced = 0;
-        $enrolled = 0;
-        $cohortsSynced = 0;
+        $synced          = 0;
+        $enrolled        = 0;
+        $cohortsSynced   = 0;
+        $failed          = [];
 
         foreach ($participants as $p) {
+            $nisLabel = trim((string)($p['nis'] ?: $p['nomor_peserta'] ?: $p['id']));
             try {
                 $username = strtolower(preg_replace('/[^a-zA-Z0-9._-]/', '', $p['nis'] ?: $p['nomor_peserta']));
                 $pwd = $p['password'] ?: '123456';
@@ -705,29 +703,118 @@ class Participant extends BaseController
                     'kelas'    => $p['kelas'] ?? '',
                 ]);
 
-                if ($moodleId) {
-                    $pModel->update($p['id'], ['moodle_user_id' => $moodleId]);
-                    $synced++;
+                if (!$moodleId) {
+                    $failed[] = [
+                        'nis'   => $nisLabel,
+                        'nama'  => $p['nama'] ?? '-',
+                        'error' => 'Gagal membuat/memperbarui akun di Moodle.',
+                    ];
+                    continue;
+                }
 
-                    // Sinkronkan ke kohor kelas di Moodle secara otomatis
-                    if (!empty($p['kelas'])) {
-                        if ($moodleUserModel->syncStudentToClassCohort($moodleId, $p['kelas'])) {
-                            $cohortsSynced++;
-                        }
+                $pModel->update($p['id'], ['moodle_user_id' => $moodleId]);
+                $synced++;
+
+                // Sinkronkan ke kohor kelas di Moodle secara otomatis
+                if (!empty($p['kelas'])) {
+                    if ($moodleUserModel->syncStudentToClassCohort($moodleId, $p['kelas'])) {
+                        $cohortsSynced++;
                     }
+                }
 
-                    foreach ($courseIds as $cId) {
-                        if ($moodleUserModel->enrolStudentToCourse($moodleId, $cId)) {
-                            $enrolled++;
-                        }
+                foreach ($courseIds as $cId) {
+                    if ($moodleUserModel->enrolStudentToCourse($moodleId, $cId)) {
+                        $enrolled++;
                     }
                 }
             } catch (\Throwable $rowErr) {
-                log_message('error', 'Participant::syncToMoodle row error: ' . $rowErr->getMessage());
+                log_message('error', 'Participant::syncToMoodle row error (' . $nisLabel . '): ' . $rowErr->getMessage());
+                $failed[] = [
+                    'nis'   => $nisLabel,
+                    'nama'  => $p['nama'] ?? '-',
+                    'error' => $rowErr->getMessage(),
+                ];
             }
         }
 
-        return redirect()->back()->with('success', "Sukses! $synced akun siswa & kohor kelas berhasil disinkronkan ke Moodle, dan $enrolled penugasan kursus terdaftar.");
+        return [
+            'synced'         => $synced,
+            'enrolled'       => $enrolled,
+            'cohorts_synced' => $cohortsSynced,
+            'failed'         => $failed,
+        ];
+    }
+
+    /**
+     * AJAX batch sync (100 participants per request) to prevent server timeouts.
+     */
+    public function syncToMoodleBatch(int $examId)
+    {
+        @set_time_limit(120);
+        @ini_set('memory_limit', '512M');
+
+        $offset = max(0, (int)$this->request->getPost('offset'));
+        $limit  = max(1, min(200, (int)($this->request->getPost('limit') ?: 100)));
+
+        $pModel = new ParticipantModel();
+        $total  = $pModel->where('exam_id', $examId)->countAllResults();
+
+        if ($total === 0) {
+            return $this->response->setJSON([
+                'success'   => false,
+                'message'   => 'Data peserta kosong!',
+                'csrf_hash' => csrf_hash(),
+            ]);
+        }
+
+        $batch     = $pModel->where('exam_id', $examId)->orderBy('id', 'ASC')->findAll($limit, $offset);
+        $courseIds = $this->getExamCourseIds($examId);
+        $res       = $this->processSyncParticipantsSlice($batch, $courseIds);
+
+        $nextOffset = $offset + count($batch);
+        $done       = ($nextOffset >= $total) || empty($batch);
+
+        return $this->response->setJSON([
+            'success'        => true,
+            'total'          => $total,
+            'offset'         => $offset,
+            'processed'      => count($batch),
+            'next_offset'    => $nextOffset,
+            'done'           => $done,
+            'synced'         => $res['synced'],
+            'enrolled'       => $res['enrolled'],
+            'cohorts_synced' => $res['cohorts_synced'],
+            'failed'         => $res['failed'],
+            'csrf_hash'      => csrf_hash(),
+        ]);
+    }
+
+    /**
+     * Batch sync all existing participants in this exam to Moodle accounts & enrolments
+     */
+    public function syncToMoodle(int $examId)
+    {
+        @set_time_limit(0);
+        @ini_set('max_execution_time', '0');
+        @ini_set('memory_limit', '512M');
+
+        $pModel = new ParticipantModel();
+        $participants = $pModel->where('exam_id', $examId)->findAll();
+
+        if (empty($participants)) {
+            return redirect()->back()->with('error', 'Data peserta kosong!');
+        }
+
+        $courseIds = $this->getExamCourseIds($examId);
+        $res       = $this->processSyncParticipantsSlice($participants, $courseIds);
+
+        $msg = "Sukses! {$res['synced']} akun siswa & kohor kelas berhasil disinkronkan ke Moodle, dan {$res['enrolled']} penugasan kursus terdaftar.";
+        if (!empty($res['failed'])) {
+            $nisList = implode(', ', array_column($res['failed'], 'nis'));
+            $msg .= ' Gagal (' . count($res['failed']) . '): ' . $nisList;
+        }
+
+        return redirect()->back()->with('success', $msg);
     }
 
     public function downloadTemplateExcel()
